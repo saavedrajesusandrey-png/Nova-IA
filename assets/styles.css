@@ -492,4 +492,38 @@ textarea{resize:vertical;font-family:var(--mono);font-size:12.7px;line-height:1.
   .engine-pill{padding:5px 9px;font-size:11.5px}
   .modal-card{border-radius:14px}
   .modal-body{padding:13px}
+  .topbar{padding:8px 10px;gap:6px}
+  .icon-btn{width:36px;height:36px;font-size:15px}
+  .messages{padding:12px 10px 8px}
+  .composer{padding:6px 10px calc(12px + env(safe-area-inset-bottom))}
+  #input{font-size:16px}                 /* 16px evita el zoom automático en iOS */
+  .send-btn{width:42px;height:42px;flex:0 0 42px}
+  .composer-hint{display:none}
+  .msg{gap:9px}
+  .msg-body{min-width:0}
+  .md{font-size:14px;word-break:break-word;overflow-wrap:anywhere}
+  pre{font-size:12.4px}
+  .msg-actions{gap:6px}
+  .action-btn{padding:8px 11px;font-size:12.6px;min-height:34px}
+  .applied-bar{flex-wrap:wrap;gap:6px}
+  .empty-state h1{font-size:21px}
+  .chips{flex-direction:column;align-items:stretch;margin-top:16px}
+  .chip{text-align:center;padding:11px 14px;font-size:13.5px}
+  .modal-card{width:calc(100vw - 20px);max-height:86vh}
+  .modal-head{flex-wrap:wrap;gap:8px}
+  .modal-foot{flex-wrap:wrap}
+  .modal-foot .btn{flex:1 1 auto}
+  .setting-group .row{flex-wrap:wrap}
+  .panel-tabs .tab-btn{padding:9px 12px;font-size:12.6px}
+  .file-tabs{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .chat-item .ctitle{max-width:170px}
+}
+/* en pantalla táctil no hay hover: los botones del mensaje deben verse siempre */
+@media (hover:none){
+  .msg-actions{opacity:1}
+}
+@media (max-width:380px){
+  .engine-pill{display:none}
+  .action-btn{padding:7px 9px;font-size:12px}
+  .md{font-size:13.6px}
 }

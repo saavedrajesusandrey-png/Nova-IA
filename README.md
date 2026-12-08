@@ -32,6 +32,20 @@ Permite **leer y escribir archivos y carpetas directamente en tu computador**.
 - Los archivos se guardan en el navegador y se **descargan** (botón ⬇ o ⬇ ZIP).
 - En PC con Chrome/Edge, el botón **📂 Carpeta** te deja elegir una carpeta real de tu equipo:
   la IA escribe y edita los archivos ahí directamente.
+- El botón **📁 Guardar en carpeta** (bajo cada respuesta con código) **crea la carpeta que le
+  pidas a la IA** — por ejemplo *«crea una carpeta llamada joyeriaaa»* — con todos los archivos
+  dentro. En celular, en vez de la carpeta descarga un **ZIP con ese mismo nombre**.
+
+---
+
+## 📱 Nova IA en el celular
+
+1. Abre `index.html` con Chrome/Safari del móvil (o la versión publicada en GitHub Pages).
+2. Chatea igual que en PC: la IA crea la web y la aplica sola.
+3. Para llevártela: **⬇ ZIP** (se abre en Descargas) o **📁 Guardar en carpeta** (nombre que
+   le pidas a la IA).
+4. Para verla en vivo usa la pestaña **👁 Vista previa**; el editor **`</>` Código** también
+   está optimizado para pantalla chica (sin zoom automático y botones grandes al alcance del pulgar).
 
 ---
 
@@ -45,6 +59,7 @@ Permite **leer y escribir archivos y carpetas directamente en tu computador**.
 | Corregir a mano el código | Pestaña **`</>` Código** con editor; **Ctrl+S** guarda y refresca la vista previa |
 | Ver errores y `console.log` | Pestaña **🖨 Consola** |
 | Guardar en tu PC | **📂 Carpeta** o **Iniciar-servidor.bat** |
+| **Crear la carpeta que pidas** (p. ej. `joyeriaaa`) | **📁 Guardar en carpeta** bajo la respuesta: en PC la crea donde elijas; en celular descarga el ZIP con ese nombre |
 | Llevártelo a otro lado | **⬇ ZIP** (todo el proyecto comprimido) |
 | Agregar archivos existentes | Arrastra y suelta sobre la ventana, o **⬆ Subir** |
 | Trabajar en el móvil | Chat, vista previa y descargas; servidor local desde tu PC con `--lan` |
@@ -72,9 +87,9 @@ En *⚙️ Configuración → Empezar siempre por* eliges el motor principal; el
 automática cuando haga falta. Los motores sin clave se saltan solos (no gastas nada).
 
 **Además, Nova se repara sola:**
-- Si el motor corta la respuesta a mitad (límites de salida), pide **continuar** automáticamente hasta cerrar el archivo.
+- Si el motor corta la respuesta a mitad (límites de salida), **pide el archivo completo pero más corto** y lo reemplaza automáticamente.
 - Si la petición es demasiado grande para el motor gratis (16.000 caracteres), **recorta el contexto y reintenta**.
-- Si el `index.html` viene incompleto o referencia `styles.css`/`app.js` que no llegaron, **se los pide a la IA automáticamente** y los aplica.
+- Si el `index.html` viene incompleto o referencia `styles.css`/`app.js` que no llegaron, **se los pide a la IA automáticamente** y los aplica (1 sola petición por archivo que falte).
 
 También puedes personalizar las **instrucciones** que recibe la IA (mismo cuadro de configuración).
 

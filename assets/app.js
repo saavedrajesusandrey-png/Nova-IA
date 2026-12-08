@@ -90,6 +90,10 @@
     if (m.role === 'assistant' && m.content && !m.applied && U.extractCodeBlocks(m.content).length) {
       btns.push('<button class="action-btn primary" data-action="apply" data-mi="' + idx + '">📥 Aplicar al proyecto</button>');
     }
+    if (m.role === 'assistant' && m.content && Files.list().length &&
+        (m.applied || U.extractCodeBlocks(m.content).length)) {
+      btns.push('<button class="action-btn primary" data-action="savefolder" data-mi="' + idx + '">📁 Guardar en carpeta</button>');
+    }
     if (m.role === 'error') {
       btns.push('<button class="action-btn primary" data-action="retry" data-mi="' + idx + '">↻ Reintentar</button>');
     }
@@ -200,6 +204,37 @@
     return good.length;
   }
 
+  /* -------- guardar el proyecto en una carpeta nueva --------
+     PC: crea la carpeta donde el usuario elija (Escritorio, etc.).
+     Celular: descarga un ZIP con ese nombre. */
+  function guessFolderName() {
+    const chat = Store.active;
+    const lastUser = chat ? [...chat.messages].reverse().find((m) => m.role === 'user') : null;
+    const text = lastUser ? String(lastUser.content || '') : '';
+    const m = text.match(/carpeta[^.?!]{0,70}?\b(?:llamada|que\s+se\s+llame|denominada|con\s+el\s+nombre)\s+(?:["'“«]([^"'”»]{2,40})["'”»]|([\wáéíóúñÁÉÍÓÚÑ-]+))/i);
+    if (m) return (m[1] || m[2] || '').trim().replace(/[.,;:]+$/, '');
+    const html = Files.get('index.html') || '';
+    const t = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    if (t && t[1].trim()) {
+      return t[1].trim().toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'mi-sitio';
+    }
+    return 'mi-sitio';
+  }
+
+  async function saveProjectToFolder() {
+    if (!Files.allNames().length) {
+      U.toast('Primero aplica los archivos al proyecto (📥 Aplicar).', 'info');
+      return;
+    }
+    const def = guessFolderName();
+    const name = prompt('¿Nombre de la carpeta que quiero crear?', def);
+    if (!name || !name.trim()) return;
+    const ok = await Files.saveToNewFolder(name.trim());
+    if (ok) console.info('[nova] carpeta guardada:', name.trim());
+  }
+
   /* un HTML válido debe tener <body> y cerrar </html> */
   function isInvalidFile(f) {
     if (!/\.html?$/i.test(f.name)) return false;
@@ -244,23 +279,27 @@
         log('ronda' + round, { miss: miss.slice(), bad: bad.slice() });
         if (!bad.length && !miss.length) { log('listo', {}); break; }
 
-        const reasons = [];
-        if (bad.length) reasons.push('están incompletos (no tienen <body> ni </html>): ' + bad.join(', '));
-        if (miss.length) reasons.push('tu index.html los referencia pero no los enviaste: ' + miss.join(', '));
+        // archivos concretos que faltan ahora mismo (sin duplicados)
+        const need = Array.from(new Set(bad.concat(miss)));
+        const pedido = 'Envía AHORA y SOLO estos archivos: ' + need.join(', ') +
+          '. Un bloque por archivo con ```lenguaje:nombrearchivo y el contenido ÍNTEGRO' +
+          ' (si es HTML: <!DOCTYPE html>, <body>…</html>). Máximo 100 líneas cada uno, sin relleno. ' +
+          'NO envíes otros archivos que no estén en la lista, ni pasos, ni explicaciones: solo esos archivos.';
+        // si falta css/js, damos el index actual para que coincidan (sin repetir el index)
+        const ref = (!need.includes('index.html') && need.some((n) => /\.(css|js)$/i.test(n)))
+          ? (Files.get('index.html') || '').slice(0, 2500) : '';
 
         try {
-          const msgs = compactMessages([
-            { role: 'assistant', content: String(msg.content).slice(-5000) },
-            { role: 'user', content: 'Problema con tu respuesta: ' + reasons.join('; ') +
-              '. Envía AHORA esos archivos COMPLETOS y válidos (con <!DOCTYPE html>, <body> y </html> si es HTML), ' +
-              'cada uno en su propio bloque ```lenguaje:nombrearchivo, sin explicación previa. ' +
-              'Sé compacto (CSS máximo ~180 líneas) para que el archivo QUEPA completo en tu respuesta.' },
-          ]);
+          const msgs = compactMessages([{
+            role: 'user',
+            content: (ref ? 'Tu index.html actual es (referencia para que coincida):\n' + ref + '\n\n' : '') + pedido,
+          }]);
           const res = await AI.send({ messages: msgs });
           const text = await continueText(compactMessages(), res.text, null, null);
           const got = extractFilesFrom({ content: text });
           log('respuesta', {
             engine: res.engine,
+            pedidos: need.slice(),
             got: got.map((f) => f.name),
             bloques: U.extractCodeBlocks(text).map((b) => b.file || ('(' + b.lang + ')')),
             largo: text.length,
@@ -268,22 +307,24 @@
             inicio: text.slice(0, 200),
             final: text.slice(-150),
           });
-          if (!got.length) {
+          const nuevos = got.filter((f) => need.includes(f.name));
+          if (!nuevos.length) {
             fails++;
             if (fails >= 2) {
-              U.toast('⚠️ No se pudieron completar los archivos. Pídelo así: «envía styles.css y app.js completos»', 'err', 6500);
-              log('sin-archivos', { fails });
+              U.toast('⚠️ No se pudieron completar los archivos (' + need.join(', ') + '). Pídelo así: «envía ' + need.join(' y ') + ' completo»', 'err', 7000);
+              log('sin-archivos', { fails, pedidos: need.slice() });
               break;
             }
-            log('reintento', { fails });
+            log('reintento', { fails, pedidos: need.slice() });
             continue;
           }
           fails = 0;
-          const good = got.filter((f) => !isInvalidFile(f));
-          bad = got.filter(isInvalidFile).map((f) => f.name);
+          const good = nuevos.filter((f) => !isInvalidFile(f));
+          const malos = nuevos.filter(isInvalidFile).map((f) => f.name);
+          bad = Array.from(new Set(bad.filter((n) => !nuevos.some((g) => g.name === n)).concat(malos)));
           if (good.length) {
             Files.setMany(good);
-            applied = applied.concat(good.map((f) => f.name));
+            applied = Array.from(new Set(applied.concat(good.map((f) => f.name))));
             msg.applied = applied;
             U.toast('📎 Completado automáticamente: ' + good.map((f) => f.name).join(', '), 'ok');
             if (Store.settings.autoRefresh) Preview.render(true);
@@ -297,6 +338,7 @@
       }
     } finally {
       msg._completing = false;
+      try { renderMessages(); } catch (e) { /* noop */ }
     }
   }
 
@@ -344,8 +386,11 @@
         '\n- Al crear un sitio nuevo o rediseñarlo por completo, entrega siempre los tres archivos: index.html, styles.css y app.js (completos, sin omitir nada).' +
         '\n- Solo si los archivos styles.css o app.js actuales te valen tal cual (mismo diseño), NO los envíes pero termina tu respuesta exactamente con la línea: ARCHIVOS-EXISTENTES-OK' +
         '\n  Si no los envías y no pones esa línea, Nova te pedirá esos archivos automáticamente.' +
-        '\n- Sé compacto y eficiente: CSS en un máximo de ~180 líneas y JS en ~120, sin relleno innecesario. ' +
-        'Los motores gratuitos cortan las respuestas largas, así que prioriza que el archivo QUEPA completo.';
+        '\n- Sé compacto y eficiente: CSS en un máximo de ~110 líneas y JS en ~80, sin relleno innecesario. ' +
+        'Los motores gratuitos cortan las respuestas largas: si te pasas, el archivo llega incompleto y NO sirve. Prioriza que QUEPA entero.' +
+        '\n- Si te piden crear una carpeta (en el escritorio, el teléfono o cualquier equipo) o "publicar" los archivos, ' +
+        'NUNCA te niegues: entrega los archivos completos y explica en una línea que Nova los guarda en una carpeta nueva ' +
+        'con el botón 📁 "Guardar en carpeta" (en PC crea la carpeta directamente) o con ⬇ "ZIP" (en celular).';
     }
     const ctx = opts.slim ? '' : fileContext();
     if (ctx) {
@@ -393,35 +438,38 @@
     return [{ role: 'system', content: sys }].concat(extra || []);
   }
 
-  const CONTINUE_INSTR = 'Tu respuesta anterior se cortó a mitad de un archivo y abajo está su final. ' +
-    'Responde SOLO con la continuación literal del código: sin explicaciones, sin markdown al inicio, sin repetir nada. ' +
-    'El primer carácter que escribas debe ser exactamente el que sigue tras el final mostrado. ' +
-    'Termina el archivo completo (si es HTML: <body>…</body> y </html>) y cierra con ```.';
+  /* localiza el bloque de código SIN cerrar (posición donde empezó) */
+  function openBlockAt(full) {
+    const re = /```([a-zA-Z0-9+#-]*)(?::([\w./-]+))?/g;
+    let m, last = null, isOpen = false;
+    while ((m = re.exec(full))) {
+      isOpen = !isOpen;
+      last = isOpen ? { index: m.index, lang: m[1], file: m[2] || null } : null;
+    }
+    return isOpen ? last : null;
+  }
 
-  /* si la respuesta quedó con un bloque de código sin cerrar, pide continuar
-     (el motor gratis corta las salidas largas) */
+  /* El motor gratis corta las respuestas largas y el modelo débil se niega a
+     "continuar" el trozo, así que la estrategia es: pedir el archivo COMPLETO
+     pero más corto y reemplazar el trozo cortado por esa versión buena. */
   async function continueText(base, full, ctrl, onProgress) {
     let follow = 0;
-    let stagnant = 0;
-    while (countFences(full) % 2 === 1 && follow < 5 && stagnant < 2 && !(ctrl && ctrl.signal && ctrl.signal.aborted)) {
+    while (countFences(full) % 2 === 1 && follow < 3 && !(ctrl && ctrl.signal && ctrl.signal.aborted)) {
       follow++;
-      const before = full;
+      const info = openBlockAt(full);
+      const name = info ? (info.file || ('.' + (info.lang || 'txt'))) : 'el archivo';
       const res = await AI.send({
         messages: base.concat([
-          { role: 'assistant', content: full.slice(-4500) },
-          { role: 'user', content: CONTINUE_INSTR },
+          { role: 'user', content: 'Se cortó tu respuesta por tamaño justo dentro de ' + name + '. ' +
+            'Reenvía ese archivo COMPLETO pero MÁS CORTO: máximo 100 líneas, conservando el diseño y su estructura. ' +
+            'Responde solo con el bloque de código ```:' + name + ' …``` cerrado, sin explicación y sin nada más.' },
         ]),
         signal: ctrl && ctrl.signal,
-        onDelta: onProgress ? (piece, total) => onProgress(before + total) : null,
       });
-      // si el modelo contestó con prosa en vez de código, no suma y se insiste
-      const addedCode = countFences(res.text) > 0 || /\S/.test(res.text.replace(/^(no puedo|no tengo|lo siento|parece|para continuar)[\s\S]*/i, ''));
-      if (addedCode) {
-        full = before + res.text;
-        stagnant = 0;
-      } else {
-        stagnant++;
-      }
+      const txt = String(res.text || '');
+      if (countFences(txt) < 2) break;                    // respuesta inservible
+      if (info && txt.trim().startsWith('```')) full = full.slice(0, info.index) + txt;
+      else full = full + txt;
       if (onProgress) onProgress(full);
     }
     return full;
@@ -959,6 +1007,8 @@
         applyToProject(m, true);
         renderMessages();
       }
+
+      if (action === 'savefolder') saveProjectToFolder();
 
       if (action === 'openfile') openFile(btn.dataset.name);
 

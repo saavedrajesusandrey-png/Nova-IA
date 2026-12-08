@@ -321,6 +321,59 @@
       U.toast('ZIP generado con ' + entries.length + ' archivo(s)', 'ok');
     },
 
+    /* ---------------- crear carpeta nueva con todo el proyecto ----------------
+       En PC (Chrome/Edge) crea la carpeta donde el usuario elija (p. ej. el
+       Escritorio) y escribe todos los archivos dentro. En celular o navegadores
+       sin File System Access, descarga un ZIP con ese mismo nombre. */
+    async saveToNewFolder(folderName) {
+      const names = this.allNames();
+      if (!names.length) { U.toast('Aún no hay archivos que guardar.', 'info'); return false; }
+      const base = String(folderName || '').trim().replace(/[\\/:*?"<>|]/g, '').slice(0, 60);
+      if (!base) return false;
+
+      if (!this.supportsFolder()) {
+        // celular / navegador sin carpetas → ZIP con el nombre pedido
+        const prev = this.dirName;
+        this.dirName = base;
+        try { await this.downloadZip(); } finally { this.dirName = prev; }
+        return true;
+      }
+
+      let parent;
+      try {
+        parent = await window.showDirectoryPicker({ mode: 'readwrite' });
+      } catch (e) {
+        if (e && e.name === 'AbortError') return false;
+        U.toast('No se pudo abrir el selector de carpetas: ' + e.message, 'err');
+        return false;
+      }
+      try {
+        const perm = await parent.queryPermission({ mode: 'readwrite' });
+        if (perm !== 'granted') {
+          const g = await parent.requestPermission({ mode: 'readwrite' });
+          if (g !== 'granted') { U.toast('Sin permiso de escritura en esa carpeta.', 'err'); return false; }
+        }
+        const dir = await parent.getDirectoryHandle(base, { create: true });
+        let count = 0;
+        for (const n of names) {
+          const content = (n in this.map) ? this.map[n] : this.binaries[n];
+          const parts = n.split('/').filter(Boolean);
+          let d = dir;
+          for (let i = 0; i < parts.length - 1; i++) d = await d.getDirectoryHandle(parts[i], { create: true });
+          const fh = await d.getFileHandle(parts[parts.length - 1], { create: true });
+          const w = await fh.createWritable();
+          await w.write(content);
+          await w.close();
+          count++;
+        }
+        U.toast('📁 Carpeta "' + base + '" creada en "' + parent.name + '" con ' + count + ' archivo(s)', 'ok', 6500);
+        return true;
+      } catch (e) {
+        U.toast('No se pudo crear la carpeta: ' + e.message, 'err');
+        return false;
+      }
+    },
+
     download(name) {
       if (name in this.map) { U.download(name, this.map[name]); return; }
       if (name in this.binaries) {
