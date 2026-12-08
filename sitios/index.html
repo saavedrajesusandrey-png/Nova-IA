@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#000000">
+  <meta name="description" content="Descubre Café Luna: café preparado con cariño y sabores para disfrutar sin prisa.">
+  <title>Café Luna — Un momento para ti</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main>
+    <header class="hero">
+      <a class="marca" href="#" aria-label="Café Luna, inicio">
+        <span class="marca-icono" aria-hidden="true">☾</span>
+        <span>Café Luna</span>
+      </a>
+
+      <div class="hero-contenido">
+        <p class="etiqueta">CAFÉ HECHO CON CARIÑO</p>
+        <h1>Un momento<br>para <span>disfrutar.</span></h1>
+        <p class="introduccion">
+          Buen café, aromas que abrazan y un rinconcito para bajar el ritmo.
+          Pasa, estás en casa.
+        </p>
+        <div class="hero-acciones">
+          <a class="boton-enlace" href="#menu">Descubre nuestro menú <span aria-hidden="true">↓</span></a>
+          <a class="boton-reserva" href="#reservas">Reservar mesa <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+
+      <div class="hero-decoracion" aria-hidden="true">
+        <div class="taza">☕</div>
+        <span class="estrella estrella-uno">✦</span>
+        <span class="estrella estrella-dos">✧</span>
+        <span class="estrella estrella-tres">·</span>
+      </div>
+
+      <p class="hero-nota">PAUSA · RESPIRA · DISFRUTA</p>
+    </header>
+
+    <section class="menu" id="menu" aria-labelledby="titulo-menu">
+      <div class="encabezado-menu">
+        <p class="etiqueta">PREPARADO AL MOMENTO</p>
+        <h2 id="titulo-menu">Un sorbito de felicidad</h2>
+        <p>Elige tu favorito. Nosotros ponemos el cariño.</p>
+      </div>
+
+      <div class="bebidas">
+        <article class="bebida">
+          <div class="bebida-icono icono-latte" aria-hidden="true">☕</div>
+          <div class="bebida-titulo">
+            <h3>Latte de vainilla</h3>
+            <span class="precio">4,50 €</span>
+          </div>
+          <p>Espresso suave, leche cremosa y un toque dulce de vainilla.</p>
+          <span class="detalle">SUAVE Y AROMÁTICO</span>
+        </article>
+
+        <article class="bebida">
+          <div class="bebida-icono icono-moka" aria-hidden="true">🍫</div>
+          <div class="bebida-titulo">
+            <h3>Moka de la casa</h3>
+            <span class="precio">5,00 €</span>
+          </div>
+          <p>Café intenso y chocolate sedoso, coronados con espuma.</p>
+          <span class="detalle">INTENSO Y GOLOSO</span>
+        </article>
+
+        <article class="bebida">
+          <div class="bebida-icono icono-te" aria-hidden="true">🍵</div>
+          <div class="bebida-titulo">
+            <h3>Chai especiado</h3>
+            <span class="precio">4,25 €</span>
+          </div>
+          <p>Té negro con leche y una mezcla cálida de especias.</p>
+          <span class="detalle">CÁLIDO Y ESPECIADO</span>
+        </article>
+      </div>
+
+      <div class="cierre">
+        <p>¿Te apetece una pausa?</p>
+        <button id="boton" type="button">Sí, ¡un cafecito!</button>
+        <p id="salida" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section class="reservas" id="reservas" aria-labelledby="titulo-reservas">
+      <p class="etiqueta">TE ESPERAMOS</p>
+      <h2 id="titulo-reservas">Tu rincón favorito te espera</h2>
+      <p>Para reservar tu mesa, escríbenos o llámanos. Estaremos encantados de recibirte.</p>
+      <a class="enlace-contacto" href="mailto:hola@cafeluna.es">Contactar con Café Luna</a>
+    </section>
+
+    <footer>
+      <span>☾ Café Luna</span>
+      <p>Hecho con cariño y un poquito de magia.</p>
+    </footer>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

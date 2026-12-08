@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="description" content="Nova IA: crea, edita y guarda páginas web con inteligencia artificial. Gratis, sin instalar nada.">
+<title>Nova IA · Crea y edita webs con IA</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚀</text></svg>">
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+<noscript><div class="noscript">⚠️ Esta aplicación necesita JavaScript activado para funcionar.</div></noscript>
+
+<div id="app">
+
+  <!-- ================= BARRA SUPERIOR ================= -->
+  <header class="topbar">
+    <button id="btnSidebar" class="icon-btn" title="Mostrar/ocultar menú (Ctrl+M)" aria-label="Menú">☰</button>
+    <div class="brand">
+      <span class="brand-logo">🚀</span>
+      <span class="brand-name">Nova <b>IA</b></span>
+    </div>
+    <div class="topbar-spacer"></div>
+    <button id="enginePill" class="engine-pill" title="Configurar motor de IA">
+      <span class="dot"></span><span id="engineName">Gratis</span>
+    </button>
+    <button id="btnPanel" class="icon-btn" title="Mostrar/ocultar vista previa y código" aria-label="Panel">🖥️</button>
+    <button id="btnSettings" class="icon-btn" title="Configuración" aria-label="Configuración">⚙️</button>
+  </header>
+
+  <div class="layout" id="layout">
+
+    <!-- ================= BARRA LATERAL ================= -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-inner">
+        <button class="btn primary block" id="btnNewChat">＋ Nuevo chat</button>
+
+        <div class="section-label">Conversaciones</div>
+        <div class="chat-list" id="chatList"></div>
+
+        <div class="section-label files-label">
+          📁 Archivos
+          <span class="ws-badge" id="wsBadge" title="Dónde se guardan los archivos">navegador</span>
+        </div>
+        <div class="ws-actions">
+          <button class="mini-btn" id="btnOpenFolder" title="Abrir una carpeta de tu computador para guardar ahí">📂 Carpeta</button>
+          <button class="mini-btn" id="btnNewFile" title="Crear archivo nuevo">＋ Archivo</button>
+          <button class="mini-btn" id="btnUploadFile" title="Subir archivos desde tu equipo">⬆ Subir</button>
+          <button class="mini-btn" id="btnDownloadZip" title="Descargar todo el proyecto como archivo ZIP">⬇ ZIP</button>
+        </div>
+        <input type="file" id="fileInput" multiple hidden>
+        <div class="file-tree" id="fileTree"></div>
+
+        <button class="server-box" id="serverBox" title="Configurar servidor local">
+          <span class="server-dot" id="serverDot"></span>
+          <span id="serverText">Servidor local: sin probar</span>
+        </button>
+
+        <div class="sidebar-foot">
+          <button class="link-btn" id="btnHelp">❓ Cómo funciona</button>
+        </div>
+      </div>
+    </aside>
+    <div class="overlay" id="sidebarOverlay"></div>
+
+    <!-- ================= CHAT ================= -->
+    <main class="chat">
+      <div class="messages" id="messages">
+
+        <div class="empty-state" id="emptyState">
+          <div class="empty-logo">🚀</div>
+          <h1>¿Qué construimos hoy?</h1>
+          <p>Pídeme una página web, un juego, una herramienta… o pídeme cambiar lo que ya existe.<br>
+             Yo escribo el código, lo previsualizo en vivo y lo guardo donde tú quieras.</p>
+          <div class="chips">
+            <button class="chip" data-prompt="Crea una landing page moderna para una panadería artesanal, con colores cálidos y sección de pedidos">🥐 Landing para panadería</button>
+            <button class="chip" data-prompt="Haz un portafolio personal de una sola página, minimalista y elegante, con secciones: inicio, proyectos, sobre mí y contacto">💼 Portafolio personal</button>
+            <button class="chip" data-prompt="Crea una tienda online de ropa con catálogo, carrito de compras y total en pantalla">🛍️ Tienda con carrito</button>
+            <button class="chip" data-prompt="Haz un juego de adivinar el número con pistas, intentos y marcador">🎮 Juego adivina el número</button>
+            <button class="chip" data-prompt="Página de recetas con buscador, filtros por categoría y recetas de ejemplo">🥗 Recetas con buscador</button>
+            <button class="chip" data-prompt="Explica qué es el HTML y muéstrame un ejemplo de una página mínima">💬 Pregunta cualquiera</button>
+          </div>
+        </div>
+
+      </div>
+
+      <form class="composer" id="composer" autocomplete="off">
+        <div class="composer-box">
+          <textarea id="input" rows="1" placeholder="Escribe tu idea… (Enter para enviar, Shift+Enter para salto de línea)"></textarea>
+          <div class="composer-actions">
+            <span class="attach-hint" id="attachHint" hidden></span>
+            <button type="button" id="btnStop" class="send-btn stop hidden" title="Detener">■</button>
+            <button type="submit" id="btnSend" class="send-btn" title="Enviar">➤</button>
+          </div>
+        </div>
+        <div class="composer-hint" id="chatHint">Nova IA puede equivocarse: revisa siempre el código generado. Los archivos se guardan en tu carpeta elegida, nunca en servidores externos.</div>
+      </form>
+    </main>
+
+    <!-- ================= PANEL DERECHO ================= -->
+    <section class="panel" id="panel">
+      <div class="panel-tabs">
+        <button class="tab-btn active" data-tab="preview">👁 Vista previa</button>
+        <button class="tab-btn" data-tab="code">&lt;/&gt; Código</button>
+        <button class="tab-btn" data-tab="console">🖨 Consola <span class="badge" id="consoleCount" hidden>0</span></button>
+        <div class="topbar-spacer"></div>
+        <button class="icon-btn sm" id="btnRefresh" title="Actualizar vista previa">⟳</button>
+        <button class="icon-btn sm" id="btnOpenTab" title="Abrir en otra pestaña">↗</button>
+      </div>
+
+      <!-- Vista previa -->
+      <div class="tab-pane active" id="tab-preview">
+        <div class="device-bar">
+          <button class="device-btn active" data-w="0">🖥 Escritorio</button>
+          <button class="device-btn" data-w="820">📲 Tablet</button>
+          <button class="device-btn" data-w="414">📱 Móvil</button>
+          <label class="auto-refresh"><input type="checkbox" id="autoRefresh" checked> Auto</label>
+        </div>
+        <div class="preview-wrap" id="previewWrap">
+          <div class="preview-empty" id="previewEmpty">
+            <div class="pe-icon">🖥️</div>
+            <p>Tu página aparecerá aquí en vivo.</p>
+            <p class="muted">Pide una web en el chat y verás el resultado al instante.</p>
+          </div>
+          <iframe id="previewFrame" title="Vista previa" sandbox="allow-scripts allow-modals allow-forms allow-popups allow-same-origin" hidden></iframe>
+        </div>
+      </div>
+
+      <!-- Código -->
+      <div class="tab-pane" id="tab-code">
+        <div class="file-tabs" id="codeFileTabs"></div>
+        <div class="editor-wrap">
+          <div class="line-numbers" id="lineNumbers">1</div>
+          <textarea id="codeEditor" spellcheck="false" placeholder="Selecciona o crea un archivo para editarlo aquí."></textarea>
+        </div>
+        <div class="editor-bar">
+          <span class="editor-file" id="editorFile">—</span>
+          <span class="editor-status" id="editorStatus"></span>
+          <div class="topbar-spacer"></div>
+          <button class="mini-btn" id="btnSaveFile" title="Guardar cambios (Ctrl+S)">💾 Guardar</button>
+          <button class="mini-btn" id="btnDownloadFile" title="Descargar este archivo">⬇</button>
+          <button class="mini-btn danger" id="btnDeleteFile" title="Eliminar este archivo">🗑</button>
+        </div>
+      </div>
+
+      <!-- Consola -->
+      <div class="tab-pane" id="tab-console">
+        <div class="console-bar">
+          <span class="muted">Mensajes y errores de tu página (los ve solo tú)</span>
+          <div class="topbar-spacer"></div>
+          <button class="mini-btn" id="btnClearConsole">Limpiar</button>
+        </div>
+        <div class="console-list" id="consoleList">
+          <div class="console-empty">La consola está vacía. <code>console.log("hola")</code> aparecerá aquí.</div>
+        </div>
+      </div>
+    </section>
+    <div class="overlay" id="panelOverlay"></div>
+
+  </div>
+</div>
+
+<!-- ================= MODAL CONFIGURACIÓN ================= -->
+<div class="modal hidden" id="settingsModal" role="dialog" aria-modal="true" aria-label="Configuración">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2>⚙️ Configuración</h2>
+      <button class="icon-btn" id="btnCloseSettings" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="modal-body">
+
+      <div class="setting-group">
+        <h3>🧠 Motores de IA · rotación automática</h3>
+        <p class="muted small">Si el motor principal se queda <b>sin cupo</b> (429) o falla, Nova pasa
+          <b>solo</b> al siguiente motor disponible y sigue respondiendo <b>sin gastar nada</b>.
+          Activa cuantos quieras: solo se usan los que estén habilitados y tengan clave (o sean gratis).</p>
+
+        <label>Empezar siempre por
+          <select id="primaryEngine"></select>
+        </label>
+
+        <div id="engineList"></div>
+        <small class="muted" id="engineNote"></small>
+      </div>
+
+      <div class="setting-group">
+        <h3>💾 Dónde guardar los archivos</h3>
+        <p class="muted small">Dos formas, puedes usar las dos:</p>
+        <ul class="plain-list">
+          <li><b>Carpeta del navegador</b> (PC con Chrome/Edge): botón 📂 Carpeta y elige dónde guardar. En móvil se descarga como archivo.</li>
+          <li><b>Servidor local</b> (más potente, permite editar cualquier archivo de tu PC): ejecuta <code>Iniciar-servidor.bat</code> y pon la dirección aquí abajo.</li>
+        </ul>
+        <label>Dirección del servidor
+          <div class="row">
+            <input type="text" id="srvUrl" placeholder="http://127.0.0.1:8000">
+            <button type="button" class="mini-btn" id="btnTestServer">Probar</button>
+          </div>
+          <small id="srvResult" class="muted"></small>
+        </label>
+      </div>
+
+      <div class="setting-group">
+        <h3>📝 Instrucciones para la IA</h3>
+        <textarea id="systemPrompt" rows="7" spellcheck="false"></textarea>
+        <small class="muted">Personaliza cómo responde. Cambiar esto no borra tus conversaciones.</small>
+      </div>
+
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="btnCancelSettings">Cancelar</button>
+      <button class="btn primary" id="btnSaveSettings">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= MODAL AYUDA ================= -->
+<div class="modal hidden" id="helpModal" role="dialog" aria-modal="true" aria-label="Cómo funciona">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2>❓ Cómo funciona</h2>
+      <button class="icon-btn" id="btnCloseHelp" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="modal-body">
+      <ol class="help-list">
+        <li><b>Escribe tu idea</b> en el chat, por ejemplo: <i>"haz una web de una pizzería con menú y pedidos"</i>.</li>
+        <li><b>La IA responde con el código</b> y la <b>vista previa en vivo</b> se actualiza sola en el panel derecho.</li>
+        <li><b>Edita a mano</b> en la pestaña <b>Código</b> si quieres retocar algo (atajo <b>Ctrl+S</b> para guardar).</li>
+        <li><b>Pide cambios hablando</b>: <i>"pon el fondo en color negro y agrega un formulario"</i> y la IA reescribe el archivo completo.</li>
+        <li><b>Nunca te frena un límite</b>: si el motor principal se queda sin cupo, Nova pasa <b>solo</b> al siguiente motor gratis y sigue respondiendo (⚙️ → <i>Motores de IA</i>).</li>
+        <li><b>Guarda donde quieras</b>: abre una carpeta (📂), usa el servidor local (🖥) o descarga el ZIP (⬇).</li>
+      </ol>
+      <div class="tips">
+        <h4>Trucos</h4>
+        <ul class="plain-list">
+          <li>Arrastra y suelta archivos desde tu computador sobre la ventana para agregarlos al proyecto.</li>
+          <li>La consola muestra los <code>console.log</code> y errores de tu página al ejecutarse.</li>
+          <li>En el móvil todo funciona: pedir código, verlo y descargarlo. Para editar archivos directamente, usa el servidor local desde tu PC.</li>
+          <li>Los chats se guardan en este navegador. Nada se sube a servidores externos salvo lo que tú pidas a la IA.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn primary" id="btnOkHelp">Entendido</button>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script src="assets/util.js"></script>
+<script src="assets/zip.js"></script>
+<script src="assets/store.js"></script>
+<script src="assets/ai.js"></script>
+<script src="assets/preview.js"></script>
+<script src="assets/files.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

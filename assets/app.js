@@ -1,0 +1,1208 @@
+/* ============================================================
+   Nova IA — lógica principal de la aplicación
+   ============================================================ */
+(function () {
+  'use strict';
+
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s, root) => Array.from((root || document).querySelectorAll(s));
+
+  const state = {
+    streaming: false,
+    ctrl: null,
+    currentFile: null,
+    dirty: false,
+    streamEl: null,
+    streamMsg: null,
+    lastPaint: 0,
+    autoSaveTimer: null,
+  };
+
+  /* =========================================================
+     UTILIDADES DE UI
+     ========================================================= */
+  function copyText(text) {
+    const fallback = () => {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); U.toast('Copiado al portapapeles', 'ok'); }
+      catch (e) { U.toast('No se pudo copiar', 'err'); }
+      ta.remove();
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text)
+        .then(() => U.toast('Copiado al portapapeles', 'ok'))
+        .catch(fallback);
+    } else fallback();
+  }
+
+  function iconFor(name) {
+    const ext = String(name).split('.').pop().toLowerCase();
+    if (['html', 'htm'].includes(ext)) return '🌐';
+    if (ext === 'css' || ['scss', 'sass', 'less'].includes(ext)) return '🎨';
+    if (['js', 'mjs', 'jsx', 'ts', 'tsx'].includes(ext)) return '⚙️';
+    if (ext === 'json') return '🧾';
+    if (['md', 'txt'].includes(ext)) return '📝';
+    if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'ico'].includes(ext)) return '🖼️';
+    return '📄';
+  }
+
+  function isNearBottom() {
+    const box = $('#messages');
+    return box.scrollHeight - box.scrollTop - box.clientHeight < 160;
+  }
+  function scrollBottom(force) {
+    const box = $('#messages');
+    if (force || isNearBottom()) box.scrollTop = box.scrollHeight;
+  }
+
+  /* =========================================================
+     LISTA DE CONVERSACIONES
+     ========================================================= */
+  function renderChatList() {
+    const box = $('#chatList');
+    if (!Store.chats.length) {
+      box.innerHTML = '<div class="chat-empty">Aún no hay conversaciones.</div>';
+      return;
+    }
+    box.innerHTML = Store.chats.map((c) => {
+      const active = c.id === Store.activeId ? ' active' : '';
+      return '<div class="chat-item' + active + '" data-chat="' + c.id + '">' +
+        '<span class="ctitle">' + U.esc(c.title || 'Nuevo chat') + '</span>' +
+        '<button class="cdel" data-delchat="' + c.id + '" title="Eliminar chat">🗑</button>' +
+        '</div>';
+    }).join('');
+  }
+
+  /* =========================================================
+     MENSAJES
+     ========================================================= */
+  function actionsFor(m, idx, isLast) {
+    const btns = [];
+    btns.push('<button class="action-btn" data-action="copy" data-mi="' + idx + '">📋 Copiar</button>');
+    if (m.role === 'assistant' && isLast && !state.streaming) {
+      btns.push('<button class="action-btn" data-action="retry" data-mi="' + idx + '">↻ Regenerar</button>');
+    }
+    if (m.role === 'assistant' && m.content && !m.applied && U.extractCodeBlocks(m.content).length) {
+      btns.push('<button class="action-btn primary" data-action="apply" data-mi="' + idx + '">📥 Aplicar al proyecto</button>');
+    }
+    if (m.role === 'error') {
+      btns.push('<button class="action-btn primary" data-action="retry" data-mi="' + idx + '">↻ Reintentar</button>');
+    }
+    return btns.length ? '<div class="msg-actions">' + btns.join('') + '</div>' : '';
+  }
+
+  function appliedBar(m, idx) {
+    if (!m.applied || !m.applied.length) return '';
+    const files = m.applied.map((n) =>
+      '<button class="action-btn" data-action="openfile" data-name="' + U.esc(n) + '">' + iconFor(n) + ' ' + U.esc(n) + '</button>'
+    ).join(' ');
+    return '<div class="applied-bar">✅ Actualizado en el proyecto: ' + files + '</div>';
+  }
+
+  function msgElement(m, idx, isLast) {
+    const div = document.createElement('div');
+    const role = m.role === 'user' ? 'user' : m.role === 'error' ? 'error' : 'assistant';
+    div.className = 'msg ' + role;
+    div.dataset.mi = String(idx);
+
+    const ico = role === 'user' ? '🙋' : role === 'error' ? '⚠️' : '🚀';
+    const label = role === 'user' ? 'Tú' : role === 'error' ? 'Error' : 'Nova IA';
+
+    div.innerHTML =
+      '<div class="avatar">' + ico + '</div>' +
+      '<div class="msg-body">' +
+        '<div class="msg-role">' + label + '</div>' +
+        '<div class="md"></div>' +
+        appliedBar(m, idx) +
+        actionsFor(m, idx, isLast) +
+      '</div>';
+
+    div.querySelector('.md').innerHTML = U.mdToHtml(m.content);
+    return div;
+  }
+
+  function renderMessages(forceScroll) {
+    const box = $('#messages');
+    const chat = Store.active;
+    const wasNear = isNearBottom();
+
+    $$('.msg', box).forEach((el) => el.remove());
+    $('#emptyState').hidden = !!(chat && chat.messages.length);
+
+    if (chat) {
+      chat.messages.forEach((m, i) => box.appendChild(msgElement(m, i, i === chat.messages.length - 1)));
+    }
+    scrollBottom(forceScroll || wasNear);
+  }
+
+  /* =========================================================
+     APLICACIÓN DE CÓDIGO AL PROYECTO
+     ========================================================= */
+  /* Se aplica solo si el usuario pide una acción sobre algo del sitio web.
+     Si solo pregunta, se muestra el botón "Aplicar al proyecto". */
+  const ACTION_RE = /\b(haz|haga|hacer|hazme|hágame|crea|créeme|creame|construye|diseña|disena|agrega|agregar|añade|añadir|anade|anadir|añádeme|cambia|cambiar|modifica|modificar|edita|editar|correg|corrige|mejora|quita|elimina|pon|pón|actualiza|reescribe|escribe|genera|monta|arma|necesito|quiero)\b/i;
+  const CONTEXT_RE = /\b(página|pagina|web|sitio|landing|portafolio|tienda|juego|formulario|archivo|archivos|carpeta|código|codigo|css|html|javascript|diseño|diseno|sección|seccion|botón|boton|estilo|fondo|menú|menu|header|footer|hero|banner|colores|plantilla|plantillas|proyecto|app|blog|cv|curriculum)\b/i;
+
+  /* Auto-aplicar solo cuando hay código y el usuario pidió una acción
+     sobre el sitio (o el proyecto está vacío y pidió crear algo).
+     Si solo pregunta, se ofrece el botón "Aplicar al proyecto". */
+  function shouldAutoApply(text, response) {
+    if (!ACTION_RE.test(text)) return false;
+    const blocks = response ? U.extractCodeBlocks(response) : [];
+    if (!blocks.length) return false;
+    if (CONTEXT_RE.test(text)) return true;
+    if (blocks.some((b) => b.file)) return true;   // la IA ya nombró los archivos
+    return !Files.list().length;                    // proyecto vacío: se crea todo
+  }
+
+  function extractFilesFrom(msg) {
+    const blocks = U.extractCodeBlocks(msg.content);
+    const used = new Set();
+    const out = [];
+    for (const b of blocks) {
+      let name = String(b.file || '').replace(/^\.?\//, '').trim();
+      if (!name) name = U.defaultFileName(b.lang, []);
+      if (!name || used.has(name)) continue;
+      if (!b.code || !b.code.trim()) continue;
+      used.add(name);
+      out.push({ name, content: b.code });
+    }
+    return out;
+  }
+
+  function applyToProject(msg, manual) {
+    const files = extractFilesFrom(msg);
+    if (!files.length) {
+      if (manual) U.toast('Esta respuesta no contiene archivos completos para aplicar.', 'info');
+      return 0;
+    }
+    const good = files.filter((f) => !isInvalidFile(f));
+    const bad = files.filter(isInvalidFile);
+
+    if (good.length) {
+      Files.setMany(good);
+      msg.applied = good.map((f) => f.name);
+      U.toast(good.length + ' archivo(s) aplicados al proyecto', 'ok');
+      if (Store.settings.autoRefresh) Preview.render(true);
+    } else {
+      msg.applied = [];
+      U.toast('La IA envió el archivo incompleto: pidiendo la versión completa…', 'info', 5000);
+    }
+    if (bad.length && good.length) {
+      U.toast('⚠️ ' + bad.map((f) => f.name).join(', ') + ' vino incompleto: pidiéndolo de nuevo…', 'info', 5000);
+    }
+    ensureFiles(msg);
+    return good.length;
+  }
+
+  /* un HTML válido debe tener <body> y cerrar </html> */
+  function isInvalidFile(f) {
+    if (!/\.html?$/i.test(f.name)) return false;
+    const c = String(f.content || '');
+    return !/<body[\s>]/i.test(c) || !/<\/html>/i.test(c);
+  }
+
+  /* -------- completado automático de archivos --------
+     Si el HTML aplicado está incompleto o referencia archivos que la
+     respuesta no trajo (y la IA no marcó ARCHIVOS-EXISTENTES-OK),
+     se los pide a la IA automáticamente. */
+  function missingLinked(applied) {
+    const html = Files.get('index.html') || '';
+    const refs = [];
+    const re = /(?:src|href)\s*=\s*["']([^"']+)["']/gi;
+    let m;
+    while ((m = re.exec(html))) {
+      const u = m[1].split('?')[0].split('#')[0];
+      if (/^(https?:|data:|#|\/\/|mailto:)/i.test(u)) continue;
+      if (/\.(css|js)$/i.test(u)) refs.push(u.replace(/^\.?\//, ''));
+    }
+    const set = new Set(applied || []);
+    return Array.from(new Set(refs)).filter((r) => !set.has(r));
+  }
+
+  async function ensureFiles(msg) {
+    if (!msg || msg._completing) return;
+    msg._completing = true;
+    window.__novaEnsure = [];
+    const log = (step, data) => {
+      window.__novaEnsure.push(Object.assign({ step }, data || {}));
+      try { console.info('[Nova ensure]', step, data || ''); } catch (e) { /* noop */ }
+    };
+    try {
+      let applied = (msg.applied || []).slice();
+      let bad = extractFilesFrom(msg).filter(isInvalidFile).map((f) => f.name);
+      let fails = 0;
+      log('inicio', { applied: applied.slice(), bad: bad.slice() });
+
+      for (let round = 0; round < 5; round++) {
+        const miss = missingLinked(applied);
+        log('ronda' + round, { miss: miss.slice(), bad: bad.slice() });
+        if (!bad.length && !miss.length) { log('listo', {}); break; }
+
+        const reasons = [];
+        if (bad.length) reasons.push('están incompletos (no tienen <body> ni </html>): ' + bad.join(', '));
+        if (miss.length) reasons.push('tu index.html los referencia pero no los enviaste: ' + miss.join(', '));
+
+        try {
+          const msgs = compactMessages([
+            { role: 'assistant', content: String(msg.content).slice(-5000) },
+            { role: 'user', content: 'Problema con tu respuesta: ' + reasons.join('; ') +
+              '. Envía AHORA esos archivos COMPLETOS y válidos (con <!DOCTYPE html>, <body> y </html> si es HTML), ' +
+              'cada uno en su propio bloque ```lenguaje:nombrearchivo, sin explicación previa. ' +
+              'Sé compacto (CSS máximo ~180 líneas) para que el archivo QUEPA completo en tu respuesta.' },
+          ]);
+          const res = await AI.send({ messages: msgs });
+          const text = await continueText(compactMessages(), res.text, null, null);
+          const got = extractFilesFrom({ content: text });
+          log('respuesta', {
+            engine: res.engine,
+            got: got.map((f) => f.name),
+            bloques: U.extractCodeBlocks(text).map((b) => b.file || ('(' + b.lang + ')')),
+            largo: text.length,
+            fences: countFences(text),
+            inicio: text.slice(0, 200),
+            final: text.slice(-150),
+          });
+          if (!got.length) {
+            fails++;
+            if (fails >= 2) {
+              U.toast('⚠️ No se pudieron completar los archivos. Pídelo así: «envía styles.css y app.js completos»', 'err', 6500);
+              log('sin-archivos', { fails });
+              break;
+            }
+            log('reintento', { fails });
+            continue;
+          }
+          fails = 0;
+          const good = got.filter((f) => !isInvalidFile(f));
+          bad = got.filter(isInvalidFile).map((f) => f.name);
+          if (good.length) {
+            Files.setMany(good);
+            applied = applied.concat(good.map((f) => f.name));
+            msg.applied = applied;
+            U.toast('📎 Completado automáticamente: ' + good.map((f) => f.name).join(', '), 'ok');
+            if (Store.settings.autoRefresh) Preview.render(true);
+            log('aplicados', { names: good.map((f) => f.name) });
+          }
+        } catch (e) {
+          U.toast('⚠️ No se pudieron completar los archivos: ' + String(e && e.message || e), 'err', 6000);
+          log('error', { msg: String(e && e.message || e) });
+          break;
+        }
+      }
+    } finally {
+      msg._completing = false;
+    }
+  }
+
+  /* =========================================================
+     ENVÍO DE MENSAJES
+     ========================================================= */
+  /* Límite del motor gratis: 16.000 caracteres de prompt (Pollinations).
+     Se presupuestan ~13.5k para dejar margen al JSON y a la respuesta. */
+  const BUDGET = { files: 5000, history: 5500 };
+
+  function fileContext() {
+    const names = Files.list();
+    if (!names.length) return '';
+    // prioriza index.html y limita el tamaño para no pasarnos del límite del motor
+    const order = names.slice().sort((a, b) => {
+      const rank = (n) => (n === 'index.html' ? 0 : /\.(css|js)$/.test(n) ? 1 : 2);
+      return rank(a) - rank(b);
+    });
+    let total = 0;
+    const parts = [];
+    for (const n of order) {
+      const c = Files.get(n);
+      if (c == null) continue;
+      let block = '\n<<<ARCHIVO: ' + n + '>>>\n' + c + '\n<<<FIN ARCHIVO>>>';
+      if (total + block.length > BUDGET.files) {
+        if (total === 0 && block.length > BUDGET.files - 500) {
+          block = block.slice(0, BUDGET.files - 500) + '\n…(archivo recortado por tamaño)';
+        } else {
+          parts.push('\n(' + n + ' omitido por tamaño)');
+          continue;
+        }
+      }
+      total += block.length;
+      parts.push(block);
+    }
+    return parts.join('\n');
+  }
+
+  function buildMessages(chat, opts) {
+    opts = opts || {};
+    let sys = Store.settings.systemPrompt || Store.DEFAULT_PROMPT;
+    if (!opts.slim) {
+      sys += '\n\nREGLA CLAVE DE ENTREGA (muy importante):' +
+        '\n- Si tu index.html referencia styles.css o app.js, DEBES incluir también esos archivos completos en la misma respuesta. El sitio debe funcionar solo con lo que envías.' +
+        '\n- Al crear un sitio nuevo o rediseñarlo por completo, entrega siempre los tres archivos: index.html, styles.css y app.js (completos, sin omitir nada).' +
+        '\n- Solo si los archivos styles.css o app.js actuales te valen tal cual (mismo diseño), NO los envíes pero termina tu respuesta exactamente con la línea: ARCHIVOS-EXISTENTES-OK' +
+        '\n  Si no los envías y no pones esa línea, Nova te pedirá esos archivos automáticamente.' +
+        '\n- Sé compacto y eficiente: CSS en un máximo de ~180 líneas y JS en ~120, sin relleno innecesario. ' +
+        'Los motores gratuitos cortan las respuestas largas, así que prioriza que el archivo QUEPA completo.';
+    }
+    const ctx = opts.slim ? '' : fileContext();
+    if (ctx) {
+      sys += '\n\n=== ARCHIVOS ACTUALES DEL PROYECTO ===' + ctx +
+        '\n=== FIN DE ARCHIVOS ===\n' +
+        'Si el usuario pide un cambio, devuelve el archivo COMPLETO actualizado en un bloque ```lenguaje:nombrearchivo (sin omitir nada).';
+    }
+    const out = [{ role: 'system', content: sys }];
+    // historial reciente sin pasarse del presupuesto
+    const hist = chat.messages
+      .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content && !m.error)
+      .slice(-24);
+    let used = 0;
+    for (let i = hist.length - 1; i >= 0; i--) {
+      const m = hist[i];
+      used += String(m.content).length;
+      if (used > BUDGET.history && out.length > 2) break;
+      out.splice(1, 0, { role: m.role, content: m.content });
+    }
+    return out;
+  }
+
+  function titleFrom(text) {
+    const t = String(text).replace(/\s+/g, ' ').trim();
+    return t.length > 46 ? t.slice(0, 46) + '…' : t;
+  }
+
+  function setStreaming(on) {
+    state.streaming = on;
+    $('#btnSend').disabled = on;
+    $('#btnStop').classList.toggle('hidden', !on);
+    $('#input').placeholder = on
+      ? 'Nova IA está escribiendo…'
+      : 'Escribe tu idea… (Enter para enviar, Shift+Enter para salto de línea)';
+  }
+
+  function countFences(text) {
+    return (String(text).match(/```/g) || []).length;
+  }
+
+  /* mensajes compactos para peticiones internas (continuar, completar archivos):
+     solo el prompt del sistema + lo justo, para no superar los 16k del motor gratis */
+  function compactMessages(extra) {
+    const sys = Store.settings.systemPrompt || Store.DEFAULT_PROMPT;
+    return [{ role: 'system', content: sys }].concat(extra || []);
+  }
+
+  const CONTINUE_INSTR = 'Tu respuesta anterior se cortó a mitad de un archivo y abajo está su final. ' +
+    'Responde SOLO con la continuación literal del código: sin explicaciones, sin markdown al inicio, sin repetir nada. ' +
+    'El primer carácter que escribas debe ser exactamente el que sigue tras el final mostrado. ' +
+    'Termina el archivo completo (si es HTML: <body>…</body> y </html>) y cierra con ```.';
+
+  /* si la respuesta quedó con un bloque de código sin cerrar, pide continuar
+     (el motor gratis corta las salidas largas) */
+  async function continueText(base, full, ctrl, onProgress) {
+    let follow = 0;
+    let stagnant = 0;
+    while (countFences(full) % 2 === 1 && follow < 5 && stagnant < 2 && !(ctrl && ctrl.signal && ctrl.signal.aborted)) {
+      follow++;
+      const before = full;
+      const res = await AI.send({
+        messages: base.concat([
+          { role: 'assistant', content: full.slice(-4500) },
+          { role: 'user', content: CONTINUE_INSTR },
+        ]),
+        signal: ctrl && ctrl.signal,
+        onDelta: onProgress ? (piece, total) => onProgress(before + total) : null,
+      });
+      // si el modelo contestó con prosa en vez de código, no suma y se insiste
+      const addedCode = countFences(res.text) > 0 || /\S/.test(res.text.replace(/^(no puedo|no tengo|lo siento|parece|para continuar)[\s\S]*/i, ''));
+      if (addedCode) {
+        full = before + res.text;
+        stagnant = 0;
+      } else {
+        stagnant++;
+      }
+      if (onProgress) onProgress(full);
+    }
+    return full;
+  }
+
+  /* Un turno completo: envía, continúa si se cortó y devuelve el resultado.
+     Lanza errores con .status para que send() pueda reintentar. */
+  async function runTurn(chat, assistant, ctrl, slim) {
+    const payload = buildMessages(chat, { slim: !!slim });
+    const sendOnce = (extra) => AI.send({
+      messages: extra || payload,
+      signal: ctrl.signal,
+      onRotate: (from, to, err) => {
+        const st = err && err.status ? err.status : 'red';
+        U.toast('⚠️ ' + AI.labelOf(from) + ' no respondió (' + st + ') → probando ' + AI.labelOf(to), 'info', 4500);
+      },
+      onDelta: (piece, total) => {
+        assistant.content = (state.sentBase || '') + total;
+        const now = Date.now();
+        if (now - state.lastPaint > 70) { state.lastPaint = now; paintStream(); }
+      },
+    });
+
+    state.sentBase = '';
+    const res = await sendOnce();
+    let full = res.text;
+    let engine = res.engine;
+    let label = res.label;
+    let rotated = res.rotated;
+
+    // si la respuesta se cortó con un bloque de código sin cerrar, se pide continuar
+    const contBase = compactMessages();
+    full = await continueText(contBase, full, ctrl, (t) => {
+      assistant.content = t;
+      const now = Date.now();
+      if (now - state.lastPaint > 70) { state.lastPaint = now; paintStream(); }
+    });
+    state.sentBase = '';
+    return { full, engine, label, rotated };
+  }
+
+  async function send(text) {
+    let chat = Store.active;
+    if (!chat) chat = Store.createChat();
+    if (!chat.messages.length) chat.title = titleFrom(text);
+
+    chat.messages.push({ role: 'user', content: text, ts: Date.now() });
+    Store.touchChat(chat);
+    renderChatList();
+    renderMessages(true);
+
+    const assistant = { role: 'assistant', content: '', ts: Date.now() };
+    chat.messages.push(assistant);
+    renderMessages(true);
+    markStreamingBubble();
+
+    const ctrl = new AbortController();
+    state.ctrl = ctrl;
+    setStreaming(true);
+
+    let slim = false;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const out = await runTurn(chat, assistant, ctrl, slim);
+        assistant.content = out.full;
+        assistant.engine = out.engine;
+        if (out.rotated) U.toast('✅ Respondió ' + out.label + ' (rotación automática)', 'ok', 3500);
+        if (countFences(out.full) % 2 === 1) {
+          U.toast('⚠️ La respuesta se cortó antes de terminar. Pulsa ↻ Reintentar.', 'err', 6000);
+        }
+        paintStream(true);
+        break;
+      } catch (err) {
+        // petición demasiado grande → reintenta sin el contexto de archivos
+        if (err && err.status === 413 && !slim && attempt === 0) {
+          slim = true;
+          assistant.content = '';
+          markStreamingBubble();
+          U.toast('ℹ️ Contexto muy grande para el motor gratis: reintentando con menos archivos…', 'info', 4500);
+          continue;
+        }
+        state.sentBase = '';
+        if (err && err.name === 'AbortError') {
+          if (!assistant.content) {
+            const i = chat.messages.indexOf(assistant);
+            if (i >= 0) chat.messages.splice(i, 1);
+          } else {
+            assistant.content += '\n\n*(detenido por ti)*';
+          }
+        } else {
+          assistant.role = 'error';
+          assistant.content = String(err && err.message || err);
+          assistant.error = true;
+        }
+        break;
+      }
+    }
+
+    try {
+      state.ctrl = null;
+      setStreaming(false);
+      state.streamEl = null;
+      state.streamMsg = null;
+      Store.saveChats();
+
+      // aplicar código si corresponde
+      const lastUser = [...chat.messages].reverse().find((m) => m.role === 'user');
+      if (assistant.role === 'assistant' && assistant.content && lastUser && shouldAutoApply(lastUser.content, assistant.content)) {
+        applyToProject(assistant, false);
+      }
+      renderMessages(true);
+    } catch (e) { /* noop */ }
+  }
+
+  function markStreamingBubble() {
+    const els = $$('#messages .msg');
+    const el = els[els.length - 1];
+    if (!el) return;
+    state.streamEl = el;
+    state.streamMsg = Store.active ? Store.active.messages[Store.active.messages.length - 1] : null;
+    const md = el.querySelector('.md');
+    if (md) md.innerHTML = '<div class="thinking"><span></span><span></span><span></span></div>';
+    scrollBottom(true);
+  }
+
+  function paintStream(force) {
+    if (!state.streamEl || !state.streamMsg) return;
+    const md = state.streamEl.querySelector('.md');
+    if (!md) return;
+    if (!state.streamMsg.content) {
+      md.innerHTML = '<div class="thinking"><span></span><span></span><span></span></div>';
+      return;
+    }
+    md.innerHTML = U.mdToHtml(state.streamMsg.content);
+    scrollBottom(force);
+  }
+
+  function stopStreaming() {
+    if (state.ctrl) state.ctrl.abort();
+  }
+
+  /* =========================================================
+     ARCHIVOS — árbol, editor, panel
+     ========================================================= */
+  function renderFileTree() {
+    const box = $('#fileTree');
+    const names = Files.allNames();
+    box.classList.toggle('empty', names.length === 0);
+    if (!names.length) { box.innerHTML = ''; return; }
+
+    box.innerHTML = names.map((n) => {
+      const isBin = n in Files.binaries;
+      return '<div class="file-item' + (n === state.currentFile ? ' active' : '') + '" data-file="' + U.esc(n) + '">' +
+        '<span class="fico">' + iconFor(n) + '</span>' +
+        '<span class="fname">' + U.esc(n) + '</span>' +
+        (isBin ? '' : '<button class="fdel" data-delfile="' + U.esc(n) + '" title="Eliminar">🗑</button>') +
+        '</div>';
+    }).join('');
+  }
+
+  function renderCodeTabs() {
+    const box = $('#codeFileTabs');
+    const names = Files.list();
+    if (!names.length) {
+      box.innerHTML = '<span class="empty">Sin archivos de texto todavía</span>';
+      return;
+    }
+    box.innerHTML = names.map((n) => {
+      const active = n === state.currentFile ? ' active' : '';
+      const dirty = n === state.currentFile && state.dirty ? ' dirty' : '';
+      return '<button class="ftab' + active + dirty + '" data-ftab="' + U.esc(n) + '">' +
+        '<span class="dirty-dot"></span>' + iconFor(n) + ' ' + U.esc(n) + '</button>';
+    }).join('');
+  }
+
+  function renderServerStatus() {
+    const st = Files.status();
+    const badge = $('#wsBadge');
+    badge.textContent = st.badge;
+    badge.className = 'ws-badge ' + st.cls;
+
+    const dot = $('#serverDot');
+    const txt = $('#serverText');
+    if (Files.mode === 'server') {
+      dot.className = 'server-dot on';
+      txt.textContent = 'Servidor local · ' + st.text.replace('Servidor local · ', '');
+    } else if (Store.settings.serverUrl) {
+      dot.className = 'server-dot';
+      txt.textContent = 'Servidor local: sin conexión';
+    } else {
+      dot.className = 'server-dot';
+      txt.textContent = 'Servidor local: sin configurar';
+    }
+  }
+
+  function updateLineNumbers() {
+    const ta = $('#codeEditor');
+    const lines = ta.value.split('\n').length;
+    const nums = [];
+    for (let i = 1; i <= lines; i++) nums.push(i);
+    $('#lineNumbers').textContent = nums.join('\n');
+    $('#lineNumbers').scrollTop = ta.scrollTop;
+  }
+
+  function updateEditorStatus() {
+    const st = $('#editorStatus');
+    const name = state.currentFile;
+    if (!name) { st.textContent = ''; $('#editorFile').textContent = '—'; return; }
+    const size = new Blob([$('#codeEditor').value]).size;
+    $('#editorFile').textContent = name;
+    st.textContent = (state.dirty ? '● sin guardar · ' : '') + U.bytes(size);
+    st.classList.toggle('dirty', state.dirty);
+  }
+
+  function openFile(name, opts) {
+    opts = opts || {};
+    if (!(name in Files.map)) {
+      if (name in Files.binaries) { U.toast('"' + name + '" es un archivo binario (imagen…): se descarga, no se edita.', 'info'); Files.download(name); }
+      else U.toast('Archivo no encontrado: ' + name, 'err');
+      return;
+    }
+    if (state.currentFile && state.dirty && state.currentFile !== name) saveCurrent(true);
+    state.currentFile = name;
+    state.dirty = false;
+    $('#codeEditor').value = Files.get(name) || '';
+    updateLineNumbers();
+    updateEditorStatus();
+    renderCodeTabs();
+    renderFileTree();
+    if (opts.show !== false) switchTab('code');
+  }
+
+  function saveCurrent(silent) {
+    if (!state.currentFile) return false;
+    Files.set(state.currentFile, $('#codeEditor').value);
+    state.dirty = false;
+    updateEditorStatus();
+    renderCodeTabs();
+    if (!silent) U.toast('Guardado ' + state.currentFile, 'ok');
+    return true;
+  }
+
+  function onFilesChange() {
+    // si el archivo actual fue borrado, limpia el editor
+    if (state.currentFile && !(state.currentFile in Files.map)) {
+      state.currentFile = null;
+      state.dirty = false;
+      $('#codeEditor').value = '';
+      updateLineNumbers();
+      updateEditorStatus();
+    }
+    renderFileTree();
+    renderCodeTabs();
+    renderServerStatus();
+    if (Store.settings.autoRefresh) Preview.render();
+  }
+
+  /* =========================================================
+     PESTAÑAS DEL PANEL
+     ========================================================= */
+  function switchTab(name) {
+    $$('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+    $$('.tab-pane').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + name));
+    if (name === 'code' && !state.currentFile) {
+      const first = Files.list()[0];
+      if (first) openFile(first, { show: false });
+    }
+    if (name === 'preview') Preview.render();
+  }
+
+  /* =========================================================
+     CONFIGURACIÓN
+     ========================================================= */
+  const ENGINE_ROWS = [
+    { id: 'free', title: 'Gratis sin clave', tag: 'sin registro', tagCls: 'ok', hint: 'Servicio público gratuito (Pollinations). Funciona desde ya, sin cuenta.', model: true },
+    { id: 'openrouter', title: 'OpenRouter', tag: 'gratis', hint: 'Modelos con ":free" (sin tarjeta).', key: true, model: true, keyUrl: 'https://openrouter.ai/keys' },
+    { id: 'gemini', title: 'Google Gemini', tag: 'gratis', hint: 'Nivel gratuito de Google (sin tarjeta).', key: true, model: true, keyUrl: 'https://aistudio.google.com/apikey' },
+    { id: 'groq', title: 'Groq', tag: 'gratis', hint: 'Muy rápido, nivel gratuito.', key: true, model: true, keyUrl: 'https://console.groq.com/keys' },
+    { id: 'deepinfra', title: 'DeepInfra', tag: 'gratis', hint: 'Modelos abiertos, nivel gratuito.', key: true, model: true, keyUrl: 'https://deepinfra.com/dash/api_keys' },
+    { id: 'custom', title: 'Otro (compatible con OpenAI)', tag: 'opcional', hint: 'LM Studio, Ollama o una API propia.', key: true, url: true, model: true },
+  ];
+
+  function getEngine(id) {
+    return (Store.settings.engines || []).find((e) => e.id === id) || null;
+  }
+
+  function updateEnginePill() {
+    const info = AI.info();
+    $('#engineName').textContent = info.short;
+    $('#enginePill').classList.toggle('custom', info.custom);
+    $('#enginePill').title = 'Motor activo: ' + info.label + ' · clic para configurar';
+  }
+
+  function renderEngineList() {
+    const box = $('#engineList');
+    box.innerHTML = ENGINE_ROWS.map((r) => {
+      const e = getEngine(r.id) || {};
+      const on = !!e.enabled;
+      const esc = U.esc;
+      return '<div class="engine-row' + (on ? ' on' : '') + '" data-id="' + r.id + '">' +
+        '<div class="engine-head">' +
+          '<label class="echeck"><input type="checkbox" data-en="' + r.id + '"' + (on ? ' checked' : '') + '>' +
+          '<b>' + r.title + '</b></label>' +
+          (r.tag ? '<span class="tag ' + (r.tagCls || '') + '">' + r.tag + '</span>' : '') +
+          (r.keyUrl ? '<a class="keylink" href="' + r.keyUrl + '" target="_blank" rel="noopener">🔑 Conseguir clave gratis</a>' : '') +
+        '</div>' +
+        (r.hint ? '<small class="muted rowhint">' + r.hint + '</small>' : '') +
+        '<div class="engine-fields">' +
+          (r.url ? '<label>URL base <small>(termina en /v1)</small><input type="text" data-url="' + r.id + '" placeholder="https://openrouter.ai/api/v1" value="' + esc(e.baseUrl || '') + '"></label>' : '') +
+          (r.key ? '<label>Clave API<input type="password" data-key="' + r.id + '" placeholder="pega aquí tu clave" value="' + esc(e.apiKey || '') + '"></label>' : '') +
+          (r.model ? '<label>Modelo<input type="text" data-model="' + r.id + '" placeholder="openai-fast" value="' + esc(e.model || '') + '"></label>' : '') +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function fillPrimary() {
+    const sel = $('#primaryEngine');
+    const usableIds = (AI.usableList() || []).map((e) => e.id);
+    const opts = ENGINE_ROWS
+      .filter((r) => (getEngine(r.id) || {}).enabled)
+      .map((r) => {
+        const has = usableIds.indexOf(r.id) !== -1;
+        return '<option value="' + r.id + '"' + (Store.settings.primary === r.id ? ' selected' : '') + '>' +
+          r.title + (has ? '' : ' — falta clave') + '</option>';
+      });
+    if (!opts.length) opts.push('<option value="free">Gratis sin clave</option>');
+    sel.innerHTML = opts.join('');
+    if (!usableIds.length) $('#engineNote').textContent = '⚠️ Ningún motor tiene credenciales todavía: usa el Gratis o pega una clave gratuita.';
+    else $('#engineNote').textContent = 'Motores listos para rotar: ' + usableIds.length + ' (gratis para ti).';
+  }
+
+  function openSettings() {
+    renderEngineList();
+    fillPrimary();
+    $('#srvUrl').value = Store.settings.serverUrl || '';
+    $('#systemPrompt').value = Store.settings.systemPrompt || Store.DEFAULT_PROMPT;
+    $('#srvResult').textContent = Files.mode === 'server' ? '✅ Conectado a ' + Files.serverUrl : '';
+    $('#settingsModal').classList.remove('hidden');
+  }
+
+  function closeSettings() { $('#settingsModal').classList.add('hidden'); }
+
+  function saveSettings() {
+    const rows = {};
+    $$('#engineList .engine-row').forEach((row) => {
+      const id = row.dataset.id;
+      const en = row.querySelector('[data-en]');
+      const key = row.querySelector('[data-key]');
+      const url = row.querySelector('[data-url]');
+      const model = row.querySelector('[data-model]');
+      rows[id] = {
+        enabled: !!(en && en.checked),
+        apiKey: key ? key.value.trim() : '',
+        baseUrl: url ? url.value.trim() : '',
+        model: model ? model.value.trim() : '',
+      };
+    });
+
+    const list = Store.settings.engines || [];
+    Store.settings.engines = list.map((e) => {
+      const r = rows[e.id];
+      if (!r) return e;
+      return Object.assign({}, e, {
+        enabled: r.enabled,
+        apiKey: r.apiKey || e.apiKey || '',
+        baseUrl: r.baseUrl || e.baseUrl || '',
+        model: r.model || e.model || '',
+      });
+    });
+    // por si faltara alguna fila (actualizaciones de versión)
+    ENGINE_ROWS.forEach((r) => {
+      if (!Store.settings.engines.some((e) => e.id === r.id) && rows[r.id]) {
+        Store.settings.engines.push(Object.assign({ id: r.id, type: r.id === 'free' ? 'free' : r.id === 'gemini' ? 'gemini' : 'openai' }, rows[r.id]));
+      }
+    });
+
+    const prim = $('#primaryEngine').value;
+    Store.settings.primary = prim || 'free';
+    Store.settings.serverUrl = $('#srvUrl').value.trim().replace(/\/+$/, '');
+    Store.settings.systemPrompt = $('#systemPrompt').value.trim() || Store.DEFAULT_PROMPT;
+
+    AI.cooldowns = {}; // reinicia enfriamientos al guardar cambios
+    Store.saveSettings();
+    updateEnginePill();
+    renderServerStatus();
+    closeSettings();
+    const n = (AI.usableList() || []).length;
+    U.toast('Configuración guardada · ' + n + ' motor(es) en rotación', 'ok');
+
+    // si cambió la URL del servidor, intentar conectar en silencio
+    if (Store.settings.serverUrl && Store.settings.serverUrl !== Files.serverUrl) {
+      Files.useServer(Store.settings.serverUrl, { quiet: true })
+        .catch(() => { renderServerStatus(); });
+    } else if (!Store.settings.serverUrl && Files.mode === 'server') {
+      Files.disconnectServer();
+    }
+  }
+
+  async function testServer() {
+    const url = $('#srvUrl').value.trim().replace(/\/+$/, '');
+    const out = $('#srvResult');
+    if (!url) { out.textContent = 'Escribe una dirección, por ejemplo http://127.0.0.1:8000'; return; }
+    out.textContent = '⏳ Probando…';
+    try {
+      const info = await Files.useServer(url);
+      out.textContent = '✅ Conectado · espacio de trabajo: ' + (info.workspace || 'sitios/');
+      renderServerStatus();
+      onFilesChange();
+    } catch (e) {
+      out.textContent = '❌ No se pudo conectar. ¿Está corriendo Iniciar-servidor.bat? (' + (e.message || e) + ')';
+    }
+  }
+
+  /* =========================================================
+     EVENTOS
+     ========================================================= */
+  function bind() {
+    /* --- barra superior --- */
+    $('#btnSidebar').addEventListener('click', () => {
+      const layout = $('#layout');
+      if (window.innerWidth <= 900) {
+        const open = $('#sidebar').classList.toggle('open');
+        $('#sidebarOverlay').classList.toggle('show', open);
+      } else {
+        layout.classList.toggle('sidebar-closed');
+      }
+    });
+    $('#sidebarOverlay').addEventListener('click', closeDrawers);
+
+    $('#btnPanel').addEventListener('click', () => {
+      const layout = $('#layout');
+      if (window.innerWidth <= 1180) {
+        const open = $('#panel').classList.toggle('open');
+        $('#panelOverlay').classList.toggle('show', open);
+      } else {
+        layout.classList.toggle('panel-closed');
+        if (!layout.classList.contains('panel-closed')) Preview.render();
+      }
+    });
+    $('#panelOverlay').addEventListener('click', closeDrawers);
+
+    $('#enginePill').addEventListener('click', openSettings);
+    $('#btnSettings').addEventListener('click', openSettings);
+    $('#btnHelp').addEventListener('click', () => $('#helpModal').classList.remove('hidden'));
+    $('#btnCloseHelp').addEventListener('click', () => $('#helpModal').classList.add('hidden'));
+    $('#btnOkHelp').addEventListener('click', () => $('#helpModal').classList.add('hidden'));
+
+    /* --- chats --- */
+    $('#btnNewChat').addEventListener('click', () => {
+      if (state.streaming) stopStreaming();
+      Store.createChat();
+      renderChatList();
+      renderMessages(true);
+      closeDrawers();
+      $('#input').focus();
+    });
+
+    $('#chatList').addEventListener('click', (e) => {
+      const del = e.target.closest('[data-delchat]');
+      if (del) {
+        const id = del.dataset.delchat;
+        if (confirm('¿Eliminar esta conversación?')) {
+          Store.deleteChat(id);
+          renderChatList();
+          renderMessages(true);
+        }
+        return;
+      }
+      const item = e.target.closest('[data-chat]');
+      if (!item) return;
+      if (state.streaming) stopStreaming();
+      Store.activeId = item.dataset.chat;
+      Store.saveChats();
+      renderChatList();
+      renderMessages(true);
+      closeDrawers();
+    });
+
+    /* --- composer --- */
+    $('#composer').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = $('#input');
+      const text = input.value.trim();
+      if (!text || state.streaming) return;
+      input.value = '';
+      autoGrow();
+      send(text);
+    });
+
+    $('#input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        $('#composer').requestSubmit();
+      }
+    });
+    $('#input').addEventListener('input', autoGrow);
+    $('#btnStop').addEventListener('click', stopStreaming);
+
+    $$('.chip').forEach((c) =>
+      c.addEventListener('click', () => {
+        const text = c.dataset.prompt;
+        if (state.streaming) return;
+        $('#input').value = '';
+        autoGrow();
+        send(text);
+      })
+    );
+
+    /* --- acciones de mensajes --- */
+    $('#messages').addEventListener('click', (e) => {
+      const copyBtn = e.target.closest('[data-copy]');
+      if (copyBtn) {
+        const msgEl = copyBtn.closest('.msg');
+        const chat = Store.active;
+        const m = chat && chat.messages[+msgEl.dataset.mi];
+        if (m) {
+          const blocks = U.extractCodeBlocks(m.content);
+          const b = blocks[+copyBtn.dataset.copy];
+          if (b) copyText(b.code);
+        }
+        return;
+      }
+
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const chat = Store.active;
+      if (!chat) return;
+      const m = chat.messages[+btn.dataset.mi];
+      const action = btn.dataset.action;
+
+      if (action === 'copy' && m) copyText(m.content);
+
+      if (action === 'apply' && m) {
+        applyToProject(m, true);
+        renderMessages();
+      }
+
+      if (action === 'openfile') openFile(btn.dataset.name);
+
+      if (action === 'retry' && m) {
+        const idx = chat.messages.indexOf(m);
+        const lastUserIdx = chat.messages.slice(0, idx).map((x) => x.role).lastIndexOf('user');
+        if (lastUserIdx === -1) return;
+        const question = chat.messages[lastUserIdx].content;
+        chat.messages.splice(lastUserIdx);
+        Store.saveChats();
+        renderMessages(true);
+        send(question);
+      }
+    });
+
+    /* --- archivos (barra lateral) --- */
+    $('#btnOpenFolder').addEventListener('click', () => Files.openFolder());
+    $('#btnUploadFile').addEventListener('click', () => $('#fileInput').click());
+    $('#fileInput').addEventListener('change', function () {
+      if (this.files && this.files.length) Files.uploadFiles(this.files);
+      this.value = '';
+    });
+    $('#btnDownloadZip').addEventListener('click', () => Files.downloadZip());
+    $('#btnNewFile').addEventListener('click', async () => {
+      const name = prompt('Nombre del archivo nuevo (ej: index.html, estilos.css):', 'index.html');
+      if (!name) return;
+      const ok = await Files.newFile(name.trim());
+      if (ok) { openFile(name.trim()); U.toast('Archivo creado: ' + name.trim(), 'ok'); }
+    });
+    $('#serverBox').addEventListener('click', openSettings);
+
+    $('#fileTree').addEventListener('click', (e) => {
+      const del = e.target.closest('[data-delfile]');
+      if (del) {
+        const name = del.dataset.delfile;
+        if (confirm('¿Eliminar "' + name + '"?')) Files.remove(name);
+        return;
+      }
+      const item = e.target.closest('[data-file]');
+      if (item) openFile(item.dataset.file);
+    });
+
+    /* --- panel / editor --- */
+    $$('.tab-btn').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+    $('#autoRefresh').checked = !!Store.settings.autoRefresh;
+    $('#autoRefresh').addEventListener('change', function () {
+      Store.settings.autoRefresh = this.checked;
+      Store.saveSettings();
+      if (this.checked) Preview.render(true);
+    });
+
+    $('#codeFileTabs').addEventListener('click', (e) => {
+      const tab = e.target.closest('[data-ftab]');
+      if (tab) openFile(tab.dataset.ftab);
+    });
+
+    const editor = $('#codeEditor');
+    editor.addEventListener('input', () => {
+      if (!state.currentFile) return;
+      state.dirty = true;
+      updateLineNumbers();
+      updateEditorStatus();
+      renderCodeTabs();
+      clearTimeout(state.autoSaveTimer);
+      state.autoSaveTimer = setTimeout(() => saveCurrent(true), 1200);
+    });
+    editor.addEventListener('scroll', () => { $('#lineNumbers').scrollTop = editor.scrollTop; });
+    editor.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const s = editor.selectionStart, en = editor.selectionEnd;
+        editor.value = editor.value.slice(0, s) + '  ' + editor.value.slice(en);
+        editor.selectionStart = editor.selectionEnd = s + 2;
+        editor.dispatchEvent(new Event('input'));
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        clearTimeout(state.autoSaveTimer);
+        saveCurrent();
+      }
+    });
+    $('#btnSaveFile').addEventListener('click', () => {
+      clearTimeout(state.autoSaveTimer);
+      saveCurrent();
+    });
+    $('#btnDownloadFile').addEventListener('click', () => {
+      if (!state.currentFile) return;
+      if (state.dirty) saveCurrent(true);
+      Files.download(state.currentFile);
+    });
+    $('#btnDeleteFile').addEventListener('click', () => {
+      const name = state.currentFile;
+      if (!name) return;
+      if (!confirm('¿Eliminar "' + name + '"?')) return;
+      Files.remove(name);
+      state.currentFile = null;
+      state.dirty = false;
+      editor.value = '';
+      updateLineNumbers();
+      updateEditorStatus();
+      renderCodeTabs();
+    });
+
+    /* --- configuración --- */
+    $$('input[name=engine]').forEach((r) => r.addEventListener('change', toggleEngineFields));
+    $('#btnSaveSettings').addEventListener('click', saveSettings);
+
+    // activar/desactivar motores en la lista de rotación
+    $('#engineList').addEventListener('change', (e) => {
+      const row = e.target.closest('.engine-row');
+      if (!row || !e.target.matches('[data-en]')) return;
+      row.classList.toggle('on', e.target.checked);
+      fillPrimary();
+    });
+    $('#btnCancelSettings').addEventListener('click', closeSettings);
+    $('#btnCloseSettings').addEventListener('click', closeSettings);
+    $('#btnTestServer').addEventListener('click', testServer);
+    $('#settingsModal').addEventListener('click', (e) => { if (e.target.id === 'settingsModal') closeSettings(); });
+    $('#helpModal').addEventListener('click', (e) => { if (e.target.id === 'helpModal') $('#helpModal').classList.add('hidden'); });
+
+    /* --- atajos --- */
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeSettings();
+        $('#helpModal').classList.add('hidden');
+        closeDrawers();
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        $('#btnSidebar').click();
+      }
+    });
+
+    /* --- arrastrar y soltar archivos --- */
+    let veil = null;
+    let dragDepth = 0;
+    window.addEventListener('dragover', (e) => {
+      if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+      e.preventDefault();
+      if (!veil) {
+        veil = document.createElement('div');
+        veil.className = 'drop-veil';
+        veil.textContent = 'Suelta los archivos para agregarlos al proyecto 📂';
+        document.body.appendChild(veil);
+      }
+    });
+    window.addEventListener('dragleave', (e) => {
+      if (veil && e.clientX === 0 && e.clientY === 0) { veil.remove(); veil = null; }
+    });
+    window.addEventListener('drop', (e) => {
+      if (veil) { veil.remove(); veil = null; }
+      if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+      e.preventDefault();
+      Files.uploadFiles(e.dataTransfer.files);
+    });
+
+    /* --- redimensionar: cambiar de modo cajón/panel --- */
+    window.addEventListener('resize', U.debounce(() => {
+      const layout = $('#layout');
+      if (window.innerWidth > 1180) {
+        $('#panel').classList.remove('open');
+        $('#panelOverlay').classList.remove('show');
+      }
+      if (window.innerWidth > 900) {
+        $('#sidebar').classList.remove('open');
+        $('#sidebarOverlay').classList.remove('show');
+      }
+      if (window.innerWidth <= 1180) layout.classList.add('panel-closed');
+      Preview.setDevice(0);
+      $$('.device-btn').forEach((b, i) => b.classList.toggle('active', i === 0));
+    }, 150));
+  }
+
+  function closeDrawers() {
+    $('#sidebar').classList.remove('open');
+    $('#panel').classList.remove('open');
+    $('#sidebarOverlay').classList.remove('show');
+    $('#panelOverlay').classList.remove('show');
+  }
+
+  function autoGrow() {
+    const ta = $('#input');
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(ta.scrollHeight, 180) + 'px';
+  }
+
+  /* =========================================================
+     INICIO
+     ========================================================= */
+  async function init() {
+    Store.load();
+    if (!Store.active) Store.createChat();
+    updateEnginePill();
+    renderServerStatus();
+
+    Preview.init();
+    Preview.onLogs = () => Preview.renderConsole();
+
+    Files.onChange = onFilesChange;
+    await Files.init();
+
+    if (!Files.list().length && !U.ls.get('nova.sample')) {
+      U.ls.set('nova.sample', '1');
+      // arranque limpio: proyecto de ejemplo para que se vea todo funcionando
+      Files.setMany([
+        {
+          name: 'index.html',
+          content:
+            '<!DOCTYPE html>\n<html lang="es">\n<head>\n  <meta charset="UTF-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1.0">\n  <title>Mi primera página</title>\n  <link rel="stylesheet" href="styles.css">\n</head>\n<body>\n  <main>\n    <h1>¡Hola desde Nova IA! 👋</h1>\n    <p>Esta es una página de ejemplo. Escríbeme en el chat y la cambio por lo que quieras.</p>\n    <button id="boton">Haz clic aquí</button>\n    <p id="salida"></p>\n  </main>\n  <script src="app.js"><\/script>\n</body>\n</html>\n',
+        },
+        {
+          name: 'styles.css',
+          content:
+            ':root{--accent:#6c8cff}*{box-sizing:border-box}\nbody{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;background:linear-gradient(135deg,#0a0e17,#1a1030);color:#e7ecf7}\nmain{text-align:center;padding:32px;max-width:520px}\nh1{font-size:2.2rem;margin-bottom:.4rem}\np{color:#9aa6c0;line-height:1.6}\nbutton{margin-top:14px;padding:12px 26px;font-size:16px;font-weight:600;color:#fff;background:linear-gradient(135deg,#6c8cff,#a56cff);border:none;border-radius:12px;cursor:pointer;transition:.2s}\nbutton:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(108,140,255,.4)}\n#salida{min-height:26px;color:#7fe3b6;font-weight:600}\n',
+        },
+        {
+          name: 'app.js',
+          content:
+            'const boton = document.getElementById("boton");\nconst salida = document.getElementById("salida");\nlet clicks = 0;\n\nboton.addEventListener("click", () => {\n  clicks++;\n  salida.textContent = "¡Llevas " + clicks + " clic" + (clicks > 1 ? "s" : "") + "! 🎉";\n  console.log("Clic registrado:", clicks);\n});\n',
+        },
+      ]);
+    }
+
+    renderChatList();
+    renderMessages(true);
+    renderFileTree();
+    renderCodeTabs();
+
+    bind();
+
+    const first = Files.list()[0];
+    if (first) openFile(first, { show: false });
+
+    if (window.innerWidth > 1180) $('#layout').classList.remove('panel-closed');
+    else $('#layout').classList.add('panel-closed');
+
+    if (!U.ls.get('nova.help')) {
+      $('#helpModal').classList.remove('hidden');
+      U.ls.set('nova.help', '1');
+    }
+
+    setTimeout(() => Preview.render(true), 60);
+  }
+
+  init();
+})();
