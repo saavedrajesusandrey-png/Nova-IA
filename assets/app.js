@@ -23,6 +23,17 @@
   /* dispositivo detectado en el <head>: 'pc' | 'movil' */
   function isMovil() { return document.documentElement.dataset.device === 'movil'; }
 
+  /* actualiza la detección PC ↔ móvil; en celular nunca se abre la consola */
+  function updateDevice() {
+    const coarse = window.matchMedia && matchMedia('(pointer:coarse)').matches;
+    const chico = Math.min(screen.width, screen.height) <= 820;   // pantalla física pequeña
+    document.documentElement.dataset.device = (coarse || chico) ? 'movil' : 'pc';
+    if (isMovil()) {
+      const activa = document.querySelector('.tab-btn.active');
+      if (activa && activa.dataset.tab === 'console') switchTab('preview');
+    }
+  }
+
   /* =========================================================
      UTILIDADES DE UI
      ========================================================= */
@@ -1259,10 +1270,7 @@
 
     /* --- redimensionar: cambiar de modo cajón/panel --- */
     window.addEventListener('resize', U.debounce(() => {
-      // actualizar detección automática PC ↔ móvil
-      const coarse = window.matchMedia && matchMedia('(pointer:coarse)').matches;
-      const chico = Math.min(screen.width, screen.height) <= 820;
-      document.documentElement.dataset.device = (coarse || chico) ? 'movil' : 'pc';
+      updateDevice();
 
       const layout = $('#layout');
       if (window.innerWidth > 1180) {
@@ -1485,6 +1493,8 @@
 
     if (window.innerWidth > 1180) $('#layout').classList.remove('panel-closed');
     else $('#layout').classList.add('panel-closed');
+
+    updateDevice();   // si es celular, deja la consola fuera del panel
 
     if (!U.ls.get('nova.help')) {
       $('#helpModal').classList.remove('hidden');

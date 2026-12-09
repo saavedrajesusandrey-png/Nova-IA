@@ -564,6 +564,8 @@ textarea{resize:vertical;font-family:var(--mono);font-size:12.7px;line-height:1.
 }
 
 /* =================== DETECCIÓN PC / MÓVIL =================== */
+/* en móvil la consola no se abre: se oculta su pestaña (solo vista previa y código) */
+[data-device="movil"] .tab-btn[data-tab="console"]{display:none}
 [data-device="movil"] #btnOpenFolder{display:none}   /* File System Access no existe en móvil */
 [data-device="movil"] .ws-actions{gap:5px}
 [data-device="movil"] .empty-logo{animation:float 3.4s ease-in-out infinite}
