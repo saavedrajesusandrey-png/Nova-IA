@@ -3,7 +3,7 @@
    Caché primero: la app abre y funciona sin conexión a internet
    (los motores de IA sí necesitan red).
    ============================================================ */
-const CACHE = 'nova-ia-v1';
+const CACHE = 'nova-ia-v2';   // v2: fuerza refresco de la caché en móviles con la versión vieja
 
 const ASSETS = [
   './',
@@ -45,12 +45,19 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;   // APIs externas (IA) siempre por red
 
-  // navegación: caché primero, luego red (y viceversa como respaldo)
+  // navegación: PRIMERO la red (así el celular siempre recibe la última
+  // versión) y la caché solo como respaldo sin conexión
   if (req.mode === 'navigate') {
     e.respondWith(
-      caches.match('./index.html').then((hit) =>
-        hit || fetch(req).catch(() => caches.match('./index.html'))
-      )
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put('./index.html', copy)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match('./index.html'))
     );
     return;
   }

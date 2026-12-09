@@ -462,9 +462,37 @@
     state.streaming = on;
     $('#btnSend').disabled = on;
     $('#btnStop').classList.toggle('hidden', !on);
+    if (!on && state.waitIv) { clearInterval(state.waitIv); state.waitIv = null; }
     $('#input').placeholder = on
       ? 'Nova IA está escribiendo…'
       : 'Escribe tu idea… (Enter para enviar, Shift+Enter para salto de línea)';
+  }
+
+  /* Cuenta regresiva cuando el motor gratis está en su límite temporal
+     (1 mensaje cada ~45 s): en vez de fallar, espera y reintenta solo.
+     paintBubble=false solo avisa con toast (la burbuja ya tiene contenido). */
+  function makeOnWait(paintBubble) {
+    return (secs) => {
+      let left = secs;
+      const el = state.streamEl;
+      const paint = () => {
+        if (!paintBubble || !el || !el.isConnected) return;
+        const md = el.querySelector('.md');
+        if (!md) return;
+        md.innerHTML = '<div class="waitline">⏳ Límite gratuito temporal (1 mensaje cada ~45 s): ' +
+          'reintento automático en <b>' + left + ' s</b>…</div>';
+      };
+      paint();
+      U.toast('⏳ Límite gratis alcanzado: esperando ' + left + ' s y reintento solo…', 'info', 4500);
+      if (state.waitIv) clearInterval(state.waitIv);
+      state.waitIv = setInterval(() => {
+        left--;
+        if (left <= 0 || !state.streaming) {
+          clearInterval(state.waitIv); state.waitIv = null; return;
+        }
+        paint();
+      }, 1000);
+    };
   }
 
   function countFences(text) {
@@ -492,7 +520,7 @@
   /* El motor gratis corta las respuestas largas y el modelo débil se niega a
      "continuar" el trozo, así que la estrategia es: pedir el archivo COMPLETO
      pero más corto y reemplazar el trozo cortado por esa versión buena. */
-  async function continueText(base, full, ctrl, onProgress) {
+  async function continueText(base, full, ctrl, onProgress, onWait) {
     let follow = 0;
     while (countFences(full) % 2 === 1 && follow < 3 && !(ctrl && ctrl.signal && ctrl.signal.aborted)) {
       follow++;
@@ -505,6 +533,7 @@
             'Responde solo con el bloque de código ```:' + name + ' …``` cerrado, sin explicación y sin nada más.' },
         ]),
         signal: ctrl && ctrl.signal,
+        onWait: onWait,
       });
       const txt = String(res.text || '');
       if (countFences(txt) < 2) break;                    // respuesta inservible
@@ -526,6 +555,7 @@
         const st = err && err.status ? err.status : 'red';
         U.toast('⚠️ ' + AI.labelOf(from) + ' no respondió (' + st + ') → probando ' + AI.labelOf(to), 'info', 4500);
       },
+      onWait: makeOnWait(true),
       onDelta: (piece, total) => {
         assistant.content = (state.sentBase || '') + total;
         const now = Date.now();
@@ -546,7 +576,7 @@
       assistant.content = t;
       const now = Date.now();
       if (now - state.lastPaint > 70) { state.lastPaint = now; paintStream(); }
-    });
+    }, makeOnWait(false));
     state.sentBase = '';
     return { full, engine, label, rotated };
   }
@@ -1387,6 +1417,15 @@
   function initPWA() {
     // caché offline (solo en http/https; en file:// no aplica)
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+      // si el service worker se actualiza (nueva versión), recarga una vez
+      // para que el celular deje de ver la versión vieja de la caché
+      const hadController = !!navigator.serviceWorker.controller;
+      let reloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || reloading) return;   // primera instalación: sin recarga
+        reloading = true;
+        location.reload();
+      });
       navigator.serviceWorker.register('sw.js').catch(() => {});
     }
 

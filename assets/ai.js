@@ -24,8 +24,8 @@
   function friendly(status, detail) {
     const d = detail ? ' ' + String(detail).slice(0, 200) : '';
     if (status === 401 || status === 403) return 'Clave API inválida o sin permiso. Revísala en ⚙️ Configuración.' + d;
-    if (status === 402) return 'Ese motor no acepta más solicitudes ahora (402).' + d;
-    if (status === 429) return 'Límite de uso alcanzado (429).' + d;
+    if (status === 402) return 'Límite gratuito temporal alcanzado (1 mensaje cada ~45 s). La app reintenta sola en unos segundos.' + d;
+    if (status === 429) return 'Límite de uso alcanzado (429). La app reintenta sola en unos segundos.' + d;
     if (status === 404) return 'Modelo no encontrado (404).' + d;
     if (status === 400) return 'Solicitud rechazada (400).' + d;
     if (status === 413) return 'La petición es demasiado grande para ese motor (413).' + d;
@@ -53,7 +53,13 @@
         detail = (j.error && (j.error.message || j.error)) || j.message || txt;
       } catch (e) { detail = txt; }
     } catch (e) { /* noop */ }
-    return EngineError(friendly(res.status, detail), res.status, retryAfterOf(res), eng && eng.id);
+    let retry = retryAfterOf(res);
+    // pollinations avisa el tiempo en el cuerpo del error: "Retry after 45s"
+    if (!retry) {
+      const m = /retry after (\d+)\s*s/i.exec(detail);
+      if (m) retry = Math.min(3600, parseInt(m[1], 10) || 0);
+    }
+    return EngineError(friendly(res.status, detail), res.status, retry, eng && eng.id);
   }
 
   /* ---------------- parser SSE ---------------- */
@@ -289,6 +295,40 @@
     return 0;
   }
 
+  /* ---------------- espera por límite de uso ----------------
+     El motor gratis permite ~1 mensaje cada 45 s por IP: en vez de
+     fallar, la app espera ese tiempo (con cuenta regresiva visible)
+     y reintenta sola. El usuario puede cancelar con ⏹. */
+  function rateWait(err) {
+    if (!err || (err.status !== 402 && err.status !== 429)) return 0;
+    let s = err.retryAfter || 0;
+    if (!s) {
+      const m = /(\d+)\s*s/i.exec(String(err.message || ''));
+      if (m) s = parseInt(m[1], 10);
+    }
+    if (!s) s = 45;
+    return Math.min(Math.max(s, 5), 180);
+  }
+
+  /* duerme hasta ms o hasta que se aborta; resuelve false si se abortó */
+  function sleepAbort(ms, signal) {
+    return new Promise((resolve) => {
+      if (signal && signal.aborted) { resolve(false); return; }
+      let done = false;
+      let t = null;
+      const finish = (ok) => {
+        if (done) return;
+        done = true;
+        if (t) clearTimeout(t);
+        if (signal) signal.removeEventListener('abort', onAbort);
+        resolve(ok);
+      };
+      const onAbort = () => finish(false);
+      t = setTimeout(() => finish(!(signal && signal.aborted)), ms);
+      if (signal) signal.addEventListener('abort', onAbort);
+    });
+  }
+
   /* ---------------- envío principal con rotación ---------------- */
   AI.send = async function (opts) {
     const messages = opts.messages || [];
@@ -303,6 +343,7 @@
     let emitted = 0;
     const wrap = onDelta ? function (p, t) { emitted++; onDelta(p, t); } : null;
     let lastErr = null;
+    let waits = 0;
 
     for (let i = 0; i < cands.length; i++) {
       const e = cands[i];
@@ -322,6 +363,16 @@
         if (cool) AI.cooldowns[e.id] = Date.now() + cool;
         // si ya salió texto parcial, no se puede reiniciar limpio
         if (emitted > 0) throw lastErr;
+        // límite de uso temporal (402/429) → espera y reintenta solo
+        const wait = rateWait(err);
+        if (wait && waits < 4 && !(signal && signal.aborted)) {
+          waits++;
+          if (opts.onWait) { try { opts.onWait(wait, waits); } catch (e2) { /* noop */ } }
+          const ok = await sleepAbort(wait * 1000, signal);
+          if (!ok) { const a = new Error('abortado'); a.name = 'AbortError'; throw a; }
+          i--; // mismo motor, misma petición
+          continue;
+        }
         if (opts.onRotate && i < cands.length - 1) opts.onRotate(e, cands[i + 1], err);
         // si quedan candidatos, sigue con el siguiente
       }
