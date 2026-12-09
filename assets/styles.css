@@ -529,3 +529,55 @@ textarea{resize:vertical;font-family:var(--mono);font-size:12.7px;line-height:1.
   .action-btn{padding:7px 9px;font-size:12px}
   .md{font-size:13.6px}
 }
+
+/* =================== PWA · BOTÓN INSTALAR =================== */
+.install-pill{
+  display:flex;align-items:center;gap:5px;padding:6px 13px;border-radius:999px;font-size:12.5px;font-weight:700;
+  color:#fff;background:linear-gradient(135deg,#6c8cff,#a56cff);border:none;cursor:pointer;
+  box-shadow:0 6px 18px rgba(108,140,255,.35);transition:.15s;white-space:nowrap;
+}
+.install-pill[hidden]{display:none}
+.install-pill:hover{transform:translateY(-1px);filter:brightness(1.08)}
+
+/* =================== ADJUNTAR IMÁGENES =================== */
+.attach-row{display:flex;gap:8px;flex-wrap:wrap;max-width:900px;margin:0 auto 7px;padding:0 2px}
+.attach-row[hidden]{display:none}
+.attach-thumb{
+  position:relative;width:60px;height:60px;border-radius:11px;overflow:hidden;
+  border:1px solid #2e3a57;background:#121a2b;box-shadow:0 4px 12px rgba(0,0,0,.35);
+}
+.attach-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.attach-thumb .ax{
+  position:absolute;top:2px;right:2px;width:21px;height:21px;border-radius:50%;border:none;
+  background:rgba(6,9,16,.82);color:#fff;font-size:12px;cursor:pointer;line-height:1;
+}
+.attach-thumb .ax:hover{background:var(--err)}
+.send-btn.ghost{background:#161f33;color:var(--muted);border:1px solid #26314b;box-shadow:none}
+.send-btn.ghost:hover{color:var(--txt);border-color:var(--accent);filter:none;transform:none}
+.msg-images{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:9px}
+.msg-images img{
+  max-width:230px;max-height:180px;border-radius:12px;border:1px solid #2e3a57;
+  cursor:zoom-in;display:block;box-shadow:0 4px 14px rgba(0,0,0,.3);
+}
+
+/* =================== DETECCIÓN PC / MÓVIL =================== */
+[data-device="movil"] #btnOpenFolder{display:none}   /* File System Access no existe en móvil */
+[data-device="movil"] .ws-actions{gap:5px}
+[data-device="movil"] .empty-logo{animation:float 3.4s ease-in-out infinite}
+[data-device="movil"] .chat{background:radial-gradient(1200px 500px at 50% -10%,rgba(108,140,255,.10),transparent 60%),var(--bg)}
+[data-device="movil"] .composer-box{backdrop-filter:blur(8px);background:rgba(16,22,36,.92)}
+[data-device="movil"] .msg.user .md{background:linear-gradient(135deg,rgba(108,140,255,.20),rgba(165,108,255,.16));border-color:rgba(108,140,255,.35)}
+[data-device="movil"] .md pre{border-radius:12px}
+
+/* título con degradado llamativo (PC y móvil) */
+.empty-state h1{
+  background:linear-gradient(92deg,#9db4ff 0%,#c9a6ff 55%,#7fe3b6 110%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.empty-state h1::selection{background:transparent}
+
+/* barra de dispositivos más cómoda al tactil */
+@media (hover:none){
+  .device-btn,.tab-btn,.mini-btn,.chip{min-height:38px}
+  .attach-thumb .ax{width:24px;height:24px;font-size:13px}
+}

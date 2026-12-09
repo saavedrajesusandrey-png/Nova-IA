@@ -45,10 +45,20 @@ Permite **leer y escribir archivos y carpetas directamente en tu computador**.
 ## 📱 Nova IA en el celular
 
 1. Abre en el navegador del móvil: **https://saavedrajesusandrey-png.github.io/Nova-IA/** (sin instalar nada).
-2. Chatea igual que en PC: la IA crea la web y la aplica sola.
-3. Para llevártela: **⬇ ZIP** (se abre en Descargas) o **📁 Guardar en carpeta** (nombre que
+2. **Instálala como app** (botón 📲 **Instalar** arriba): en Android elige *«Instalar aplicación»*
+   en el menú de Chrome; en iPhone, en Safari toca **Compartir ⬆️ → Añadir a pantalla de inicio**.
+   Así la abres con su propio icono 🚀, en pantalla completa y **funciona sin internet**
+   (el chat con IA sí necesita red).
+3. **Se adapta sola**: detecta automáticamente si estás en celular o PC y cambia la interfaz
+   (en celular la vista previa se abre sola al aplicar código y los botones son grandes para el pulgar).
+4. Chatea igual que en PC: la IA **primero te hará 2-4 preguntas** para conocer los requisitos
+   (tipo de web, colores, secciones…) y luego creará el sitio.
+5. **📷 Adjunta imágenes** con el botón de la cámara: abre la galería o la cámara; la foto se
+   guarda en el proyecto (`assets/…`) y la IA la usa como logo o ilustración. En PC también
+   puedes pegarla con **Ctrl+V**.
+6. Para llevártelo: **⬇ ZIP** (se abre en Descargas) o **📁 Guardar en carpeta** (nombre que
    le pidas a la IA).
-4. Para verla en vivo usa la pestaña **👁 Vista previa**; el editor **`</>` Código** también
+7. Para verla en vivo usa la pestaña **👁 Vista previa**; el editor **`</>` Código** también
    está optimizado para pantalla chica (sin zoom automático y botones grandes al alcance del pulgar).
 
 ---
@@ -66,6 +76,9 @@ Permite **leer y escribir archivos y carpetas directamente en tu computador**.
 | **Crear la carpeta que pidas** (p. ej. `joyeriaaa`) | **📁 Guardar en carpeta** bajo la respuesta: en PC la crea donde elijas; en celular descarga el ZIP con ese nombre |
 | Llevártelo a otro lado | **⬇ ZIP** (todo el proyecto comprimido) |
 | Agregar archivos existentes | Arrastra y suelta sobre la ventana, o **⬆ Subir** |
+| **Adjuntar imágenes** (logo, foto) | **📷** en el chat (galería/cámara en móvil, archivo o **Ctrl+V** en PC): se guarda en `assets/` y la IA la usa |
+| Que la IA te pida los requisitos | Si tu idea es vaga, responde **2-4 preguntas** (tipo, colores, secciones…) antes de generar — como ChatGPT |
+| **Instalarla como app** | Botón **📲 Instalar**: icono propio, pantalla completa y editor que funciona **sin internet** |
 | Trabajar en el móvil | Chat, vista previa y descargas; servidor local desde tu PC con `--lan` |
 
 ---
@@ -104,6 +117,10 @@ También puedes personalizar las **instrucciones** que recibe la IA (mismo cuadr
 ```
 nova-ia/
 ├── index.html              ← ábrelo o sírvelo
+├── manifest.json           ← manifiesto PWA (para instalar la app)
+├── sw.js                   ← service worker (funciona sin internet)
+├── favicon.ico             ← icono de la pestaña
+├── icons/                  ← iconos PNG (192/512/apple-touch) para PWA
 ├── Iniciar-servidor.bat    ← servidor local con un clic (Windows)
 ├── assets/
 │   ├── styles.css          ← interfaz (tema oscuro)

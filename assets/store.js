@@ -29,7 +29,8 @@
     '',
     'REGLAS GENERALES:',
     '- No uses etiquetas XML ni marcadores de progreso tipo <thinking> dentro de tus respuestas.',
-    '- Si falta información clave, asume la opción más razonable y avísalo en una sola línea antes del código.',
+    '- Si el pedido es vago o faltan requisitos (¿qué tipo de página o app es?, ¿para qué negocio o persona?, ¿colores o estilo visual?, ¿qué secciones o contenido lleva?, ¿tiene imágenes o logo?), NO escribas código todavía: responde SOLO con 2 a 4 preguntas cortas y numeradas para conocer los requisitos, exactamente como haría ChatGPT. Ejemplo: «1. ¿Qué tipo de página quieres? 2. ¿Para qué negocio o tema? 3. ¿Qué colores o estilo te gustan? 4. ¿Qué secciones debe tener?».',
+    '- Cuando el usuario responda las preguntas, si aún falta algún requisito esencial haz UNA última pregunta breve; si ya está claro, crea el sitio completo de una vez. Máximo un turno de preguntas: si el usuario insiste en que lo hagas ya, o pide algo concreto y bien definido, no preguntes y genera directamente.',
     '- Antes de un bloque de código largo, explica en 1 o 2 frases qué hará.',
   ].join('\n');
 
@@ -109,6 +110,10 @@
       let raw = U.ls.json(KEY.settings, {});
       raw = migrate(raw || {});
       this.settings = merge(DEFAULTS, raw);
+      // prompt por defecto: si guardaste una versión antigua, se actualiza solo
+      if (/Si falta información clave, asume la opción más razonable/.test(String(this.settings.systemPrompt || ''))) {
+        this.settings.systemPrompt = DEFAULT_PROMPT;
+      }
       if (!Array.isArray(this.settings.engines) || !this.settings.engines.length) {
         this.settings.engines = deep(ENGINES_PRESET);
       }

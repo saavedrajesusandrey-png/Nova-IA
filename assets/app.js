@@ -16,7 +16,12 @@
     streamMsg: null,
     lastPaint: 0,
     autoSaveTimer: null,
+    attachments: [],      // imágenes pendientes de enviar en el composer
+    deferredPrompt: null, // evento beforeinstallprompt (instalación PWA)
   };
+
+  /* dispositivo detectado en el <head>: 'pc' | 'movil' */
+  function isMovil() { return document.documentElement.dataset.device === 'movil'; }
 
   /* =========================================================
      UTILIDADES DE UI
@@ -117,10 +122,17 @@
     const ico = role === 'user' ? '🙋' : role === 'error' ? '⚠️' : '🚀';
     const label = role === 'user' ? 'Tú' : role === 'error' ? 'Error' : 'Nova IA';
 
+    const imgs = (m.images && m.images.length)
+      ? '<div class="msg-images">' + m.images.map((im) =>
+          '<img src="' + im.dataUrl + '" alt="' + U.esc(im.name || 'imagen') + '" loading="lazy" title="' + U.esc(im.path || im.name || 'imagen') + '">'
+        ).join('') + '</div>'
+      : '';
+
     div.innerHTML =
       '<div class="avatar">' + ico + '</div>' +
       '<div class="msg-body">' +
         '<div class="msg-role">' + label + '</div>' +
+        imgs +
         '<div class="md"></div>' +
         appliedBar(m, idx) +
         actionsFor(m, idx, isLast) +
@@ -149,19 +161,22 @@
      ========================================================= */
   /* Se aplica solo si el usuario pide una acción sobre algo del sitio web.
      Si solo pregunta, se muestra el botón "Aplicar al proyecto". */
-  const ACTION_RE = /\b(haz|haga|hacer|hazme|hágame|crea|créeme|creame|construye|diseña|disena|agrega|agregar|añade|añadir|anade|anadir|añádeme|cambia|cambiar|modifica|modificar|edita|editar|correg|corrige|mejora|quita|elimina|pon|pón|actualiza|reescribe|escribe|genera|monta|arma|necesito|quiero)\b/i;
+  const ACTION_RE = /\b(haz|haga|hacer|hazme|hágame|crea|créeme|creame|construye|diseña|disena|agrega|agregar|añade|añadir|anade|anadir|añádeme|cambia|cambiar|modifica|modificar|edita|editar|correg|corrige|mejora|quita|elimina|pon|pón|actualiza|reescribe|escribe|genera|monta|arma|necesito|quiero|usa|utiliza|hazlo|créalo|crealo)\b/i;
   const CONTEXT_RE = /\b(página|pagina|web|sitio|landing|portafolio|tienda|juego|formulario|archivo|archivos|carpeta|código|codigo|css|html|javascript|diseño|diseno|sección|seccion|botón|boton|estilo|fondo|menú|menu|header|footer|hero|banner|colores|plantilla|plantillas|proyecto|app|blog|cv|curriculum)\b/i;
 
   /* Auto-aplicar solo cuando hay código y el usuario pidió una acción
      sobre el sitio (o el proyecto está vacío y pidió crear algo).
      Si solo pregunta, se ofrece el botón "Aplicar al proyecto". */
   function shouldAutoApply(text, response) {
-    if (!ACTION_RE.test(text)) return false;
     const blocks = response ? U.extractCodeBlocks(response) : [];
     if (!blocks.length) return false;
-    if (CONTEXT_RE.test(text)) return true;
-    if (blocks.some((b) => b.file)) return true;   // la IA ya nombró los archivos
-    return !Files.list().length;                    // proyecto vacío: se crea todo
+    const named = blocks.some((b) => b.file);          // la IA ya nombró los archivos
+    const accion = ACTION_RE.test(text);
+    const contexto = CONTEXT_RE.test(text);
+    if (accion && (contexto || named)) return true;
+    if (named && contexto) return true;                // respondió a los requisitos con archivos
+    if (accion && !Files.list().length) return true;   // proyecto vacío: se crea todo
+    return false;
   }
 
   function extractFilesFrom(msg) {
@@ -193,6 +208,8 @@
       msg.applied = good.map((f) => f.name);
       U.toast(good.length + ' archivo(s) aplicados al proyecto', 'ok');
       if (Store.settings.autoRefresh) Preview.render(true);
+      // en móvil se abre sola la vista previa para ver el resultado
+      if (isMovil()) setTimeout(openPreviewPanel, 350);
     } else {
       msg.applied = [];
       U.toast('La IA envió el archivo incompleto: pidiendo la versión completa…', 'info', 5000);
@@ -390,7 +407,12 @@
         'Los motores gratuitos cortan las respuestas largas: si te pasas, el archivo llega incompleto y NO sirve. Prioriza que QUEPA entero.' +
         '\n- Si te piden crear una carpeta (en el escritorio, el teléfono o cualquier equipo) o "publicar" los archivos, ' +
         'NUNCA te niegues: entrega los archivos completos y explica en una línea que Nova los guarda en una carpeta nueva ' +
-        'con el botón 📁 "Guardar en carpeta" (en PC crea la carpeta directamente) o con ⬇ "ZIP" (en celular).';
+        'con el botón 📁 "Guardar en carpeta" (en PC crea la carpeta directamente) o con ⬇ "ZIP" (en celular).' +
+        '\n- PRIMERO PIDE LOS REQUISITOS (como ChatGPT): si el pedido es vago o falta información clave ' +
+        '(¿qué tipo de página o app?, ¿para qué negocio o persona?, ¿colores o estilo?, ¿qué secciones/contenido?, ¿alguna imagen o logo?), ' +
+        'responde SOLO con 2 a 4 preguntas cortas y numeradas, sin código todavía. Cuando el usuario responda, ' +
+        'si aún falta algo esencial haz UNA última pregunta breve; si ya está claro, crea el sitio completo de una vez. ' +
+        'Máximo un turno de preguntas: si el usuario insiste en que lo hagas ya, no preguntes más y genera el código.';
     }
     const ctx = opts.slim ? '' : fileContext();
     if (ctx) {
@@ -406,9 +428,16 @@
     let used = 0;
     for (let i = hist.length - 1; i >= 0; i--) {
       const m = hist[i];
-      used += String(m.content).length;
+      let content = String(m.content);
+      // imágenes adjuntas: se guardan en el proyecto y la IA debe usarlas
+      if (m.images && m.images.length) {
+        content += '\n\n[El usuario adjuntó imagen(es) ya guardadas en el proyecto: ' +
+          m.images.map((im) => im.path || im.name).join(', ') +
+          ' — úsalas en el sitio con <img src="ruta"> referenciando esa ruta.]';
+      }
+      used += content.length;
       if (used > BUDGET.history && out.length > 2) break;
-      out.splice(1, 0, { role: m.role, content: m.content });
+      out.splice(1, 0, { role: m.role, content: content });
     }
     return out;
   }
@@ -511,15 +540,37 @@
     return { full, engine, label, rotated };
   }
 
-  async function send(text) {
+  /* guarda las imágenes adjuntas dentro del proyecto (assets/…) */
+  function saveAttachmentsToProject(atts) {
+    const used = new Set(Files.allNames());
+    atts.forEach((a, i) => {
+      const m = /\.([a-z0-9]{2,5})$/i.exec(a.name || '');
+      const ext = (m ? m[1] : 'png').toLowerCase();
+      let n = 'assets/imagen-' + (i + 1) + '.' + ext;
+      let k = i + 1;
+      while (used.has(n)) { k++; n = 'assets/imagen-' + k + '.' + ext; }
+      used.add(n);
+      a.path = n;
+      Files.setBinary(n, a.dataUrl);
+    });
+  }
+
+  async function send(text, atts) {
     let chat = Store.active;
     if (!chat) chat = Store.createChat();
     if (!chat.messages.length) chat.title = titleFrom(text);
 
-    chat.messages.push({ role: 'user', content: text, ts: Date.now() });
+    const userMsg = { role: 'user', content: text, ts: Date.now() };
+    if (atts && atts.length) {
+      saveAttachmentsToProject(atts);
+      userMsg.images = atts.map((a) => ({ name: a.name, dataUrl: a.dataUrl, path: a.path }));
+      U.toast('🖼 ' + atts.length + ' imagen(es) agregadas al proyecto (assets/)', 'ok');
+    }
+    chat.messages.push(userMsg);
     Store.touchChat(chat);
     renderChatList();
     renderMessages(true);
+    if (isMovil()) closeDrawers();   // en celular, ver el chat completo
 
     const assistant = { role: 'assistant', content: '', ts: Date.now() };
     chat.messages.push(assistant);
@@ -959,10 +1010,13 @@
       e.preventDefault();
       const input = $('#input');
       const text = input.value.trim();
-      if (!text || state.streaming) return;
+      if ((!text && !state.attachments.length) || state.streaming) return;
+      const atts = state.attachments.slice();
+      state.attachments = [];
+      renderAttachRow();
       input.value = '';
       autoGrow();
-      send(text);
+      send(text || 'Usa la imagen que adjunté en el proyecto.', atts);
     });
 
     $('#input').addEventListener('keydown', (e) => {
@@ -973,6 +1027,32 @@
     });
     $('#input').addEventListener('input', autoGrow);
     $('#btnStop').addEventListener('click', stopStreaming);
+
+    /* --- adjuntar imágenes (galería/cámara en móvil, archivo en PC) --- */
+    $('#btnAttach').addEventListener('click', () => $('#imgInput').click());
+    $('#imgInput').addEventListener('change', function () {
+      addAttachments(this.files);
+      this.value = '';
+    });
+    $('#attachRow').addEventListener('click', (e) => {
+      const ax = e.target.closest('[data-ax]');
+      if (!ax) return;
+      state.attachments.splice(+ax.dataset.ax, 1);
+      renderAttachRow();
+    });
+    /* pegar imagen con Ctrl+V (PC) */
+    document.addEventListener('paste', (e) => {
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      const imgs = [];
+      for (const it of items) {
+        if (it.type && it.type.startsWith('image/')) {
+          const f = it.getAsFile();
+          if (f) imgs.push(f);
+        }
+      }
+      if (imgs.length) { e.preventDefault(); addAttachments(imgs); }
+    });
 
     $$('.chip').forEach((c) =>
       c.addEventListener('click', () => {
@@ -1179,6 +1259,11 @@
 
     /* --- redimensionar: cambiar de modo cajón/panel --- */
     window.addEventListener('resize', U.debounce(() => {
+      // actualizar detección automática PC ↔ móvil
+      const coarse = window.matchMedia && matchMedia('(pointer:coarse)').matches;
+      const chico = Math.min(screen.width, screen.height) <= 820;
+      document.documentElement.dataset.device = (coarse || chico) ? 'movil' : 'pc';
+
       const layout = $('#layout');
       if (window.innerWidth > 1180) {
         $('#panel').classList.remove('open');
@@ -1205,6 +1290,146 @@
     const ta = $('#input');
     ta.style.height = 'auto';
     ta.style.height = Math.min(ta.scrollHeight, 180) + 'px';
+  }
+
+  /* =========================================================
+     ADJUNTAR IMÁGENES (móvil: galería/cámara · PC: archivo o Ctrl+V)
+     ========================================================= */
+  function readImageScaled(file) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => {
+        const url = String(fr.result);
+        // las imágenes grandes se reducen para no llenar la caché del navegador
+        if (file.size <= 900 * 1024) return resolve(url);
+        const img = new Image();
+        img.onload = () => {
+          const max = 1400;
+          const scale = Math.min(1, max / Math.max(img.width, img.height));
+          if (scale === 1) return resolve(url);
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.width * scale);
+          c.height = Math.round(img.height * scale);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          try {
+            resolve(c.toDataURL(file.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.86));
+          } catch (e) { resolve(url); }
+        };
+        img.onerror = () => resolve(url);
+        img.src = url;
+      };
+      fr.onerror = () => reject(fr.error);
+      fr.readAsDataURL(file);
+    });
+  }
+
+  function addAttachments(list) {
+    const files = Array.from(list || []).filter((f) => /^image\//.test(f.type || ''));
+    if (!files.length) { U.toast('Solo se pueden adjuntar imágenes.', 'err'); return; }
+    files.slice(0, 6).forEach((file) => {
+      if (file.size > 6 * 1024 * 1024) { U.toast('Imagen demasiado grande (máx 6 MB): ' + file.name, 'err'); return; }
+      if (state.attachments.length >= 6) { U.toast('Máximo 6 imágenes por mensaje.', 'info'); return; }
+      readImageScaled(file)
+        .then((dataUrl) => {
+          state.attachments.push({ name: file.name, dataUrl });
+          renderAttachRow();
+        })
+        .catch(() => U.toast('No se pudo leer la imagen: ' + file.name, 'err'));
+    });
+  }
+
+  function renderAttachRow() {
+    const row = $('#attachRow');
+    if (!row) return;
+    const list = state.attachments;
+    row.hidden = !list.length;
+    row.innerHTML = list.map((a, i) =>
+      '<div class="attach-thumb"><img src="' + a.dataUrl + '" alt="' + U.esc(a.name) + '">' +
+      '<button type="button" class="ax" data-ax="' + i + '" title="Quitar">✕</button></div>'
+    ).join('');
+    const hint = $('#attachHint');
+    if (hint) {
+      hint.hidden = !list.length;
+      hint.textContent = list.length ? list.length + ' imagen(es) lista(s) para enviar' : '';
+    }
+  }
+
+  /* =========================================================
+     PWA — instalar la app en móvil / PC
+     ========================================================= */
+  function isIOS() {
+    return /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+  function isStandalone() {
+    try { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; }
+    catch (e) { return false; }
+  }
+
+  function openInstallHelp() {
+    const ios = isIOS();
+    const android = /android/i.test(navigator.userAgent);
+    $('#installStepsAndroid').hidden = !android;
+    $('#installStepsIos').hidden = !ios;
+    $('#installStepsPc').hidden = android || ios;
+    $('#btnDoInstall').hidden = !state.deferredPrompt;
+    $('#installModal').classList.remove('hidden');
+  }
+
+  function initPWA() {
+    // caché offline (solo en http/https; en file:// no aplica)
+    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+
+    const btn = $('#btnInstall');
+    if (isStandalone()) { btn.hidden = true; return; }   // ya está instalada
+
+    btn.hidden = false;   // siempre visible mientras no esté instalada
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      state.deferredPrompt = e;
+      btn.hidden = false;
+    });
+    window.addEventListener('appinstalled', () => {
+      state.deferredPrompt = null;
+      btn.hidden = true;
+      U.toast('✅ Nova IA instalada: ya la tienes en tu pantalla de inicio', 'ok', 5000);
+    });
+
+    btn.addEventListener('click', async () => {
+      if (state.deferredPrompt) {
+        state.deferredPrompt.prompt();
+        const res = await state.deferredPrompt.userChoice.catch(() => null);
+        state.deferredPrompt = null;
+        if (res && res.outcome === 'accepted') { btn.hidden = true; return; }
+        btn.hidden = false;
+        return;
+      }
+      openInstallHelp();   // iOS / sin soporte: instrucciones manuales
+    });
+
+    $('#btnCloseInstall').addEventListener('click', () => $('#installModal').classList.add('hidden'));
+    $('#btnCancelInstall').addEventListener('click', () => $('#installModal').classList.add('hidden'));
+    $('#installModal').addEventListener('click', (e) => { if (e.target.id === 'installModal') $('#installModal').classList.add('hidden'); });
+    $('#btnDoInstall').addEventListener('click', async () => {
+      if (!state.deferredPrompt) return;
+      state.deferredPrompt.prompt();
+      const res = await state.deferredPrompt.userChoice.catch(() => null);
+      state.deferredPrompt = null;
+      $('#installModal').classList.add('hidden');
+      if (res && res.outcome === 'accepted') $('#btnInstall').hidden = true;
+    });
+  }
+
+  /* en móvil/tablet la vista previa se abre como cajón a pantalla completa */
+  function openPreviewPanel() {
+    if (window.innerWidth > 1180) { switchTab('preview'); return; }
+    $('#layout').classList.remove('panel-closed');
+    $('#panel').classList.add('open');
+    $('#panelOverlay').classList.add('show');
+    switchTab('preview');
   }
 
   /* =========================================================
@@ -1265,6 +1490,8 @@
       $('#helpModal').classList.remove('hidden');
       U.ls.set('nova.help', '1');
     }
+
+    initPWA();
 
     setTimeout(() => Preview.render(true), 60);
   }

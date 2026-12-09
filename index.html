@@ -4,9 +4,26 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="description" content="Nova IA: crea, edita y guarda páginas web con inteligencia artificial. Gratis, sin instalar nada.">
+<meta name="theme-color" content="#0b1020">
+<meta name="color-scheme" content="dark">
 <title>Nova IA · Crea y edita webs con IA</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚀</text></svg>">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Nova IA">
+<link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="assets/styles.css">
+<script>
+  /* Detección automática PC / móvil ANTES de pintar: adapta la interfaz */
+  (function () {
+    var coarse = window.matchMedia && matchMedia('(pointer:coarse)').matches;
+    var chico = Math.min(screen.width, screen.height) <= 820;   // pantalla física pequeña
+    document.documentElement.dataset.device = (coarse || chico) ? 'movil' : 'pc';
+  })();
+</script>
 </head>
 <body>
 <noscript><div class="noscript">⚠️ Esta aplicación necesita JavaScript activado para funcionar.</div></noscript>
@@ -21,6 +38,7 @@
       <span class="brand-name">Nova <b>IA</b></span>
     </div>
     <div class="topbar-spacer"></div>
+    <button id="btnInstall" class="install-pill" hidden title="Instalar Nova IA en tu celular">📲 Instalar</button>
     <button id="enginePill" class="engine-pill" title="Configurar motor de IA">
       <span class="dot"></span><span id="engineName">Gratis</span>
     </button>
@@ -85,15 +103,18 @@
       </div>
 
       <form class="composer" id="composer" autocomplete="off">
+        <div class="attach-row" id="attachRow" hidden></div>
         <div class="composer-box">
           <textarea id="input" rows="1" placeholder="Escribe tu idea… (Enter para enviar, Shift+Enter para salto de línea)"></textarea>
           <div class="composer-actions">
+            <button type="button" id="btnAttach" class="send-btn ghost" title="Adjuntar una imagen (galería o cámara)">📷</button>
             <span class="attach-hint" id="attachHint" hidden></span>
             <button type="button" id="btnStop" class="send-btn stop hidden" title="Detener">■</button>
             <button type="submit" id="btnSend" class="send-btn" title="Enviar">➤</button>
           </div>
         </div>
         <div class="composer-hint" id="chatHint">Nova IA puede equivocarse: revisa siempre el código generado. Los archivos se guardan en tu carpeta elegida, nunca en servidores externos.</div>
+        <input type="file" id="imgInput" accept="image/*" multiple hidden>
       </form>
     </main>
 
@@ -246,6 +267,60 @@
 </div>
 
 <div class="toasts" id="toasts"></div>
+
+<!-- ================= MODAL INSTALAR APP ================= -->
+<div class="modal hidden" id="installModal" role="dialog" aria-modal="true" aria-label="Instalar Nova IA">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2>📲 Instalar Nova IA</h2>
+      <button class="icon-btn" id="btnCloseInstall" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="muted">Instálala en tu celular y ábrela como una app normal, sin navegador:</p>
+
+      <div id="installStepsAndroid" class="setting-group" hidden>
+        <h3>Android · Chrome</h3>
+        <ol class="help-list">
+          <li>Abre el menú <b>⋮</b> (tres puntos) de Chrome.</li>
+          <li>Toca <b>«Instalar aplicación»</b> o <b>«Añadir a pantalla de inicio»</b>.</li>
+          <li>Confirma con <b>Instalar</b>. Listo: tendrás el icono 🚀 de Nova IA.</li>
+        </ol>
+      </div>
+
+      <div id="installStepsIos" class="setting-group" hidden>
+        <h3>iPhone · Safari</h3>
+        <ol class="help-list">
+          <li>Abre esta página en <b>Safari</b> (no en Chrome).</li>
+          <li>Toca el botón <b>Compartir ⬆️</b> (abajo al centro).</li>
+          <li>Elige <b>«Añadir a pantalla de inicio»</b>.</li>
+          <li>Toca <b>Añadir</b> y tendrás el icono de Nova IA.</li>
+        </ol>
+      </div>
+
+      <div id="installStepsPc" class="setting-group" hidden>
+        <h3>Computador · Chrome / Edge</h3>
+        <ol class="help-list">
+          <li>Mira el ícono <b>Instalar</b> en la barra de direcciones (a la derecha).</li>
+          <li>O abre el menú <b>⋮</b> → <b>«Instalar Nova IA»</b>.</li>
+          <li>Se abrirá en su propia ventana, como una app de escritorio.</li>
+        </ol>
+      </div>
+
+      <div class="tips">
+        <h4>¿Para qué instalarla?</h4>
+        <ul class="plain-list">
+          <li>Abre en pantalla completa, sin barra del navegador.</li>
+          <li>Funciona aunque pierdas internet (el editor y tus proyectos siguen ahí).</li>
+          <li>Icono propio en tu pantalla de inicio.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="btnCancelInstall">Ahora no</button>
+      <button class="btn primary" id="btnDoInstall">⬇ Instalar ahora</button>
+    </div>
+  </div>
+</div>
 
 <script src="assets/util.js"></script>
 <script src="assets/zip.js"></script>
