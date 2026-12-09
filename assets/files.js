@@ -405,7 +405,9 @@
       }
 
       const url = Store.settings.serverUrl;
-      if (url) {
+      // en https (GitHub Pages) no tiene sentido ni se permite llamar a http://127.0.0.1
+      const mixto = /^http:\/\//i.test(String(url || '')) && location.protocol === 'https:';
+      if (url && !mixto) {
         try {
           await this.useServer(url, { quiet: true });
         } catch (e) {

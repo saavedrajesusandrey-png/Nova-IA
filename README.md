@@ -2,6 +2,10 @@
 
 **Una página web con inteligencia artificial que crea, edita y guarda código por ti — gratis.**
 
+> 🌐 **Úsala ya desde el celular o cualquier navegador:**
+> **https://saavedrajesusandrey-png.github.io/Nova-IA/**
+> (también puedes descargar esta carpeta y abrir `index.html` con doble clic)
+
 Le pides lo que quieras y ella escribe el código, lo muestra en vivo, lo corrige cuando se lo pides
 y lo guarda en tu computador (o en tu móvil, descargándolo).
 
@@ -40,7 +44,7 @@ Permite **leer y escribir archivos y carpetas directamente en tu computador**.
 
 ## 📱 Nova IA en el celular
 
-1. Abre `index.html` con Chrome/Safari del móvil (o la versión publicada en GitHub Pages).
+1. Abre en el navegador del móvil: **https://saavedrajesusandrey-png.github.io/Nova-IA/** (sin instalar nada).
 2. Chatea igual que en PC: la IA crea la web y la aplica sola.
 3. Para llevártela: **⬇ ZIP** (se abre en Descargas) o **📁 Guardar en carpeta** (nombre que
    le pidas a la IA).
