@@ -530,6 +530,9 @@ textarea{resize:vertical;font-family:var(--mono);font-size:12.7px;line-height:1.
   .md{font-size:13.6px}
 }
 
+/* cualquier elemento con [hidden] debe permanecer oculto (algunas reglas lo pisan) */
+[hidden]{display:none !important}
+
 /* =================== PWA · BOTÓN INSTALAR =================== */
 .install-pill{
   display:flex;align-items:center;gap:5px;padding:6px 13px;border-radius:999px;font-size:12.5px;font-weight:700;
