@@ -618,7 +618,12 @@
     const box = $('#fileTree');
     const names = Files.allNames();
     box.classList.toggle('empty', names.length === 0);
-    if (!names.length) { box.innerHTML = ''; return; }
+    if (!names.length) {
+      box.innerHTML = '<div class="tree-empty">📂 Sin archivos todavía.<br>' +
+        'Pídelos en el chat: <i>«haz una web de…»</i><br>o pulsa <b>＋ Archivo</b>.' +
+        '<br><button class="mini-btn" data-ejemplo="1">♻️ Restaurar ejemplo</button></div>';
+      return;
+    }
 
     box.innerHTML = names.map((n) => {
       const isBin = n in Files.binaries;
@@ -1041,6 +1046,12 @@
     $('#serverBox').addEventListener('click', openSettings);
 
     $('#fileTree').addEventListener('click', (e) => {
+      if (e.target.closest('[data-ejemplo]')) {
+        if (!SAMPLE_FILES.length) return;
+        Files.setMany(SAMPLE_FILES);
+        U.toast('Proyecto de ejemplo restaurado', 'ok');
+        return;
+      }
       const del = e.target.closest('[data-delfile]');
       if (del) {
         const name = del.dataset.delfile;
@@ -1199,6 +1210,9 @@
   /* =========================================================
      INICIO
      ========================================================= */
+  /* proyecto de ejemplo: primer arranque y botón "Restaurar ejemplo" */
+  let SAMPLE_FILES = [];
+
   async function init() {
     Store.load();
     if (!Store.active) Store.createChat();
@@ -1211,10 +1225,7 @@
     Files.onChange = onFilesChange;
     await Files.init();
 
-    if (!Files.list().length && !U.ls.get('nova.sample')) {
-      U.ls.set('nova.sample', '1');
-      // arranque limpio: proyecto de ejemplo para que se vea todo funcionando
-      Files.setMany([
+    SAMPLE_FILES = [
         {
           name: 'index.html',
           content:
@@ -1230,7 +1241,11 @@
           content:
             'const boton = document.getElementById("boton");\nconst salida = document.getElementById("salida");\nlet clicks = 0;\n\nboton.addEventListener("click", () => {\n  clicks++;\n  salida.textContent = "¡Llevas " + clicks + " clic" + (clicks > 1 ? "s" : "") + "! 🎉";\n  console.log("Clic registrado:", clicks);\n});\n',
         },
-      ]);
+      ];
+    if (!Files.list().length && !U.ls.get('nova.sample')) {
+      U.ls.set('nova.sample', '1');
+      // arranque limpio: proyecto de ejemplo para que se vea todo funcionando
+      Files.setMany(SAMPLE_FILES);
     }
 
     renderChatList();
