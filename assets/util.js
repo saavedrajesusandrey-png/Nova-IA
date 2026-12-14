@@ -79,7 +79,8 @@
   };
 
   /* ---------- toasts ---------- */
-  U.toast = (msg, type) => {
+  /* U.toast(mensaje, tipo, duraciónEnMs) — la duración es opcional */
+  U.toast = (msg, type, ms) => {
     const box = document.getElementById('toasts');
     if (!box) return;
     const t = document.createElement('div');
@@ -88,12 +89,13 @@
     t.innerHTML = '<span>' + ico + '</span><span></span>';
     t.lastChild.textContent = String(msg);
     box.appendChild(t);
+    const dur = typeof ms === 'number' && ms > 0 ? ms : (type === 'err' ? 5200 : 3200);
     setTimeout(() => {
       t.style.transition = 'opacity .3s, transform .3s';
       t.style.opacity = '0';
       t.style.transform = 'translateY(10px)';
       setTimeout(() => t.remove(), 320);
-    }, type === 'err' ? 5200 : 3200);
+    }, dur);
   };
 
   /* ---------- descargas ---------- */

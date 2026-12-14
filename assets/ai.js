@@ -355,7 +355,7 @@
         AI.lastUsed = e.id;
         delete AI.cooldowns[e.id]; // funcionó: se recupera
         if (opts.onEngine) opts.onEngine(e, i);
-        return { text, engine: e.id, label: labelOf(e), rotated: i > 0 };
+        return { text, engine: e.id, label: labelOf(e), model: String(e.model || '').trim(), rotated: i > 0 };
       } catch (err) {
         if (isAbort(err)) throw err;
         lastErr = err;

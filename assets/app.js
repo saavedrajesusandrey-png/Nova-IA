@@ -133,16 +133,27 @@
     const ico = role === 'user' ? '🙋' : role === 'error' ? '⚠️' : '🚀';
     const label = role === 'user' ? 'Tú' : role === 'error' ? 'Error' : 'Nova IA';
 
+    /* sello del motor que respondió (como los modelos reales de IA) */
+    const badge = (role === 'assistant' && (m.engine || m.model))
+      ? '<span class="model-badge" title="Motor de IA que generó esta respuesta">⚡ ' +
+        U.esc(m.label || m.engine) + (m.model ? ' · ' + U.esc(m.model) : '') + '</span>'
+      : '';
+
     const imgs = (m.images && m.images.length)
-      ? '<div class="msg-images">' + m.images.map((im) =>
-          '<img src="' + im.dataUrl + '" alt="' + U.esc(im.name || 'imagen') + '" loading="lazy" title="' + U.esc(im.path || im.name || 'imagen') + '">'
-        ).join('') + '</div>'
+      ? '<div class="msg-images">' + m.images.map((im) => {
+          // la imagen vive en el proyecto (Files.binaries); el dataUrl es solo
+          // respaldo de los mensajes antiguos (evita duplicar y llenar la caché)
+          const src = im.dataUrl || Files.binaries[im.path] || '';
+          if (!src) return '';
+          return '<img src="' + U.esc(src) + '" alt="' + U.esc(im.name || 'imagen') +
+            '" loading="lazy" title="' + U.esc(im.path || im.name || 'imagen') + '">';
+        }).join('') + '</div>'
       : '';
 
     div.innerHTML =
       '<div class="avatar">' + ico + '</div>' +
       '<div class="msg-body">' +
-        '<div class="msg-role">' + label + '</div>' +
+        '<div class="msg-role">' + label + badge + '</div>' +
         imgs +
         '<div class="md"></div>' +
         appliedBar(m, idx) +
@@ -568,6 +579,7 @@
     let full = res.text;
     let engine = res.engine;
     let label = res.label;
+    let model = res.model;
     let rotated = res.rotated;
 
     // si la respuesta se cortó con un bloque de código sin cerrar, se pide continuar
@@ -578,7 +590,7 @@
       if (now - state.lastPaint > 70) { state.lastPaint = now; paintStream(); }
     }, makeOnWait(false));
     state.sentBase = '';
-    return { full, engine, label, rotated };
+    return { full, engine, label, model, rotated };
   }
 
   /* guarda las imágenes adjuntas dentro del proyecto (assets/…) */
@@ -604,7 +616,9 @@
     const userMsg = { role: 'user', content: text, ts: Date.now() };
     if (atts && atts.length) {
       saveAttachmentsToProject(atts);
-      userMsg.images = atts.map((a) => ({ name: a.name, dataUrl: a.dataUrl, path: a.path }));
+      // solo la ruta: la imagen ya quedó guardada en Files.binaries
+      // (así no se duplica el base64 y no se llena la caché del navegador)
+      userMsg.images = atts.map((a) => ({ name: a.name, path: a.path }));
       U.toast('🖼 ' + atts.length + ' imagen(es) agregadas al proyecto (assets/)', 'ok');
     }
     chat.messages.push(userMsg);
@@ -628,6 +642,8 @@
         const out = await runTurn(chat, assistant, ctrl, slim);
         assistant.content = out.full;
         assistant.engine = out.engine;
+        assistant.label = out.label;
+        assistant.model = out.model;   // se muestra como sello "IA real" en la respuesta
         if (out.rotated) U.toast('✅ Respondió ' + out.label + ' (rotación automática)', 'ok', 3500);
         if (countFences(out.full) % 2 === 1) {
           U.toast('⚠️ La respuesta se cortó antes de terminar. Pulsa ↻ Reintentar.', 'err', 6000);
@@ -680,11 +696,26 @@
     const els = $$('#messages .msg');
     const el = els[els.length - 1];
     if (!el) return;
+    el.classList.add('streaming');
     state.streamEl = el;
     state.streamMsg = Store.active ? Store.active.messages[Store.active.messages.length - 1] : null;
     const md = el.querySelector('.md');
     if (md) md.innerHTML = '<div class="thinking"><span></span><span></span><span></span></div>';
     scrollBottom(true);
+  }
+
+  /* cursor parpadeante al final mientras la IA escribe (se siente "viva") */
+  function withCaret(html) {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = html;
+    let target = tmp.lastElementChild;
+    if (target && target.classList.contains('codeblock')) target = target.querySelector('code') || target;
+    if (!target) { target = document.createElement('p'); tmp.appendChild(target); }
+    const c = document.createElement('span');
+    c.className = 'caret';
+    c.setAttribute('aria-hidden', 'true');
+    target.appendChild(c);
+    return tmp.innerHTML;
   }
 
   function paintStream(force) {
@@ -695,7 +726,7 @@
       md.innerHTML = '<div class="thinking"><span></span><span></span><span></span></div>';
       return;
     }
-    md.innerHTML = U.mdToHtml(state.streamMsg.content);
+    md.innerHTML = withCaret(U.mdToHtml(state.streamMsg.content));
     scrollBottom(force);
   }
 
@@ -1061,7 +1092,9 @@
     });
 
     $('#input').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
+      // e.isComposing/keyCode 229: no enviar mientras el teclado compone
+      // (autocompletado, acentos predictivos o IME en el celular)
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
         e.preventDefault();
         $('#composer').requestSubmit();
       }
@@ -1115,7 +1148,14 @@
         if (m) {
           const blocks = U.extractCodeBlocks(m.content);
           const b = blocks[+copyBtn.dataset.copy];
-          if (b) copyText(b.code);
+          if (b) {
+            copyText(b.code);
+            // confirmación visual en el propio botón
+            const original = copyBtn.textContent;
+            copyBtn.textContent = '✓ Copiado';
+            copyBtn.classList.add('done');
+            setTimeout(() => { copyBtn.textContent = original; copyBtn.classList.remove('done'); }, 1600);
+          }
         }
         return;
       }
@@ -1302,18 +1342,29 @@
     window.addEventListener('resize', U.debounce(() => {
       updateDevice();
 
+      const w = window.innerWidth;
       const layout = $('#layout');
-      if (window.innerWidth > 1180) {
+      const estabaCerrado = layout.classList.contains('panel-closed');
+
+      if (w > 1180) {
         $('#panel').classList.remove('open');
         $('#panelOverlay').classList.remove('show');
+        // al agrandar la ventana el panel vuelve a mostrarse (antes se quedaba oculto)
+        if (estabaCerrado) layout.classList.remove('panel-closed');
+      } else {
+        layout.classList.add('panel-closed');
       }
-      if (window.innerWidth > 900) {
+      if (w > 900) {
         $('#sidebar').classList.remove('open');
         $('#sidebarOverlay').classList.remove('show');
       }
-      if (window.innerWidth <= 1180) layout.classList.add('panel-closed');
-      Preview.setDevice(0);
-      $$('.device-btn').forEach((b, i) => b.classList.toggle('active', i === 0));
+
+      /* el tamaño de la vista previa solo se reinicia al cruzar el ancho:
+         así la barra de URL o el teclado del móvil no lo resetean */
+      if (estabaCerrado !== (w <= 1180)) {
+        Preview.setDevice(0);
+        $$('.device-btn').forEach((b, i) => b.classList.toggle('active', i === 0));
+      }
     }, 150));
   }
 
