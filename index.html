@@ -56,19 +56,6 @@
         <div class="section-label">Conversaciones</div>
         <div class="chat-list" id="chatList"></div>
 
-        <div class="section-label files-label">
-          📁 Archivos
-          <span class="ws-badge" id="wsBadge" title="Dónde se guardan los archivos">navegador</span>
-        </div>
-        <div class="ws-actions">
-          <button class="mini-btn" id="btnOpenFolder" title="Abrir una carpeta de tu computador para guardar ahí">📂 Carpeta</button>
-          <button class="mini-btn" id="btnNewFile" title="Crear archivo nuevo">＋ Archivo</button>
-          <button class="mini-btn" id="btnUploadFile" title="Subir archivos desde tu equipo">⬆ Subir</button>
-          <button class="mini-btn" id="btnDownloadZip" title="Descargar todo el proyecto como archivo ZIP">⬇ ZIP</button>
-        </div>
-        <input type="file" id="fileInput" multiple hidden>
-        <div class="file-tree" id="fileTree"></div>
-
         <button class="server-box" id="serverBox" title="Configurar servidor local">
           <span class="server-dot" id="serverDot"></span>
           <span id="serverText">Servidor local: sin probar</span>
@@ -149,6 +136,15 @@
 
       <!-- Código -->
       <div class="tab-pane" id="tab-code">
+        <div class="file-actions">
+          <button class="mini-btn" id="btnNewFile" title="Crear archivo nuevo">＋ Archivo</button>
+          <button class="mini-btn" id="btnUploadFile" title="Subir archivos desde tu equipo">⬆ Subir</button>
+          <button class="mini-btn" id="btnDownloadZip" title="Descargar todo el proyecto como archivo ZIP">⬇ ZIP</button>
+          <button class="mini-btn" id="btnOpenFolder" title="Abrir una carpeta de tu computador para guardar ahí">📂 Carpeta</button>
+          <span class="topbar-spacer"></span>
+          <span class="ws-badge" id="wsBadge" title="Dónde se guardan los archivos">navegador</span>
+        </div>
+        <input type="file" id="fileInput" multiple hidden>
         <div class="file-tabs" id="codeFileTabs"></div>
         <div class="editor-wrap">
           <div class="line-numbers" id="lineNumbers">1</div>

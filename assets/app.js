@@ -81,14 +81,22 @@
      ========================================================= */
   function renderChatList() {
     const box = $('#chatList');
+    if (!box) return;
     if (!Store.chats.length) {
-      box.innerHTML = '<div class="chat-empty">Aún no hay conversaciones.</div>';
+      box.innerHTML = '<div class="chat-empty">Aún no hay conversaciones.<br>' +
+        'Escribe tu primera idea abajo y quedará guardada aquí. ✨</div>';
       return;
     }
     box.innerHTML = Store.chats.map((c) => {
       const active = c.id === Store.activeId ? ' active' : '';
-      return '<div class="chat-item' + active + '" data-chat="' + c.id + '">' +
-        '<span class="ctitle">' + U.esc(c.title || 'Nuevo chat') + '</span>' +
+      const n = (c.messages || []).length;
+      const cuando = U.timeAgo(c.updated || c.created || Date.now());
+      const meta = n + (n === 1 ? ' mensaje' : ' mensajes') + ' · ' + cuando;
+      return '<div class="chat-item' + active + '" data-chat="' + c.id + '" title="' + U.esc(c.title || 'Nuevo chat') + '">' +
+        '<span class="ci-main">' +
+          '<span class="ctitle">' + U.esc(c.title || 'Nuevo chat') + '</span>' +
+          '<span class="cmeta">' + meta + '</span>' +
+        '</span>' +
         '<button class="cdel" data-delchat="' + c.id + '" title="Eliminar chat">🗑</button>' +
         '</div>';
     }).join('');
@@ -739,6 +747,7 @@
      ========================================================= */
   function renderFileTree() {
     const box = $('#fileTree');
+    if (!box) return;                 // el menú ya no lista archivos (viven en la pestaña Código)
     const names = Files.allNames();
     box.classList.toggle('empty', names.length === 0);
     if (!names.length) {
@@ -762,7 +771,8 @@
     const box = $('#codeFileTabs');
     const names = Files.list();
     if (!names.length) {
-      box.innerHTML = '<span class="empty">Sin archivos de texto todavía</span>';
+      box.innerHTML = '<span class="empty">Sin archivos todavía</span>' +
+        '<button class="mini-btn" data-ejemplo="1" title="Cargar el proyecto de ejemplo">♻️ Ejemplo</button>';
       return;
     }
     box.innerHTML = names.map((n) => {
@@ -1206,7 +1216,8 @@
     });
     $('#serverBox').addEventListener('click', openSettings);
 
-    $('#fileTree').addEventListener('click', (e) => {
+    const treeBox = $('#fileTree');
+    if (treeBox) treeBox.addEventListener('click', (e) => {
       if (e.target.closest('[data-ejemplo]')) {
         if (!SAMPLE_FILES.length) return;
         Files.setMany(SAMPLE_FILES);
@@ -1234,6 +1245,13 @@
     });
 
     $('#codeFileTabs').addEventListener('click', (e) => {
+      // restaurar el proyecto de ejemplo (antes estaba en el menú lateral)
+      if (e.target.closest('[data-ejemplo]')) {
+        if (!SAMPLE_FILES.length) return;
+        Files.setMany(SAMPLE_FILES);
+        U.toast('Proyecto de ejemplo restaurado', 'ok');
+        return;
+      }
       const tab = e.target.closest('[data-ftab]');
       if (tab) openFile(tab.dataset.ftab);
     });
