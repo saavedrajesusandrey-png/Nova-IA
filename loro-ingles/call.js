@@ -153,6 +153,9 @@ async function assistantSay(reply, withTyping){
     if (!Call.on){ Call.busy = false; return; }
   }
   addMsg('ai', reply.en, reply.es);
+  /* el historial crece aquí (incluye el saludo): así la IA sigue el hilo */
+  Call.history.push({ role:'assistant', content: reply.en });
+  trimHistory();
   if (reply.correction) showSub('Loro corrige: <b>' + esc(reply.correction) + '</b>');
 
   setStatus('Hablando…');
@@ -252,8 +255,7 @@ async function userSaid(text){
   if (!Call.on){ Call.busy = false; return; }
 
   Call.history.push({ role:'user', content:text });
-  Call.history.push({ role:'assistant', content: reply.en + (reply.es ? ' | ' + reply.es : '') });
-  if (Call.history.length > 12) Call.history.splice(0, Call.history.length - 12);
+  trimHistory();
 
   const xp = 6; Call.xp += xp; addXp(xp, true);
   Call.busy = false;
@@ -278,6 +280,9 @@ async function getReply(text){
 function tutorPrompt(name){
   return 'Eres ' + name + ', una IA cálida y divertida que da clase de inglés por teléfono. ' +
     'Responde SOLO en inglés sencillo y natural (nivel A2-B1), máximo 2 frases, con personalidad. ' +
+    'SIGUE EL HILO DE LA CONVERSACIÓN: reacciona a lo que el usuario acaba de decir, ' +
+    'recuerda lo que se habló antes en esta llamada, haz preguntas de seguimiento sobre su tema ' +
+    'y nunca contestes con frases genéricas ajenas a lo que está hablando. ' +
     'Si el usuario escribe en español o comete un error, ayúdalo con amabilidad. ' +
     'Formato EXACTO de respuesta, sin nada más: TU RESPUESTA EN INGLÉS | traducción al español' +
     ' ( | corrección: versión correcta solo si el usuario se equivocó). ' +
@@ -287,6 +292,9 @@ function historyForPrompt(){
   if (!Call.history.length) return '';
   return '\n\nConversación hasta ahora:\n' + Call.history.slice(-8).map(m =>
     (m.role === 'user' ? 'Usuario: ' : nameOf() + ': ') + m.content).join('\n');
+}
+function trimHistory(){
+  if (Call.history.length > 20) Call.history.splice(0, Call.history.length - 20);
 }
 function nameOf(){ return Call.avatar === 'person' ? 'Ana' : 'Loro'; }
 
@@ -317,19 +325,25 @@ async function puterFetch(text){
   if (!ready || !window.puter) return null;
   if (!puter.auth.isSignedIn()) return null;
 
-  const prompt = tutorPrompt(nameOf()) + historyForPrompt() +
+  /* mensajes con historial real: la IA ve toda la conversación y sigue el hilo */
+  const messages = [{ role:'system', content: tutorPrompt(nameOf()) }]
+    .concat(Call.history, [{ role:'user', content:text }]);
+  const plainPrompt = tutorPrompt(nameOf()) + historyForPrompt() +
     '\n\nAhora el usuario dice: ' + text + '\n\nTu respuesta (formato EN | ES):';
 
-  const job = Promise.resolve(puter.ai.chat(prompt)).then(resp => {
-    if (!resp) return null;
-    if (typeof resp === 'string') return resp;
-    if (resp.message && typeof resp.message.content === 'string') return resp.message.content;
-    if (resp.message && Array.isArray(resp.message.content)){
-      return resp.message.content.map(c => (typeof c === 'string' ? c : c.text || '')).join('');
-    }
-    if (typeof resp.text === 'function') return '';
-    return null;
-  });
+  const job = Promise.resolve()
+    .then(() => puter.ai.chat(messages))
+    .catch(() => puter.ai.chat(plainPrompt))
+    .then(resp => {
+      if (!resp) return null;
+      if (typeof resp === 'string') return resp;
+      if (resp.message && typeof resp.message.content === 'string') return resp.message.content;
+      if (resp.message && Array.isArray(resp.message.content)){
+        return resp.message.content.map(c => (typeof c === 'string' ? c : c.text || '')).join('');
+      }
+      if (typeof resp.text === 'function') return '';
+      return null;
+    });
   const winner = await Promise.race([
     job,
     wait(18000).then(() => null)
