@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="description" content="Loro: aprende inglés hablando con un loro parlanchín. Lecciones, juegos y conversación en el celular.">
+<meta name="theme-color" content="#0e1a14">
+<meta name="color-scheme" content="dark">
+<title>🦜 Loro · Aprende inglés hablando</title>
+<link rel="icon" href="icons/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Loro">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<noscript><div class="noscript">⚠️ Esta app necesita JavaScript activado.</div></noscript>
+
+<div id="app">
+
+  <!-- ================= BARRA SUPERIOR ================= -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-logo">🦜</span>
+      <span class="brand-name">Loro <b>English</b></span>
+    </div>
+    <div class="topbar-spacer"></div>
+    <div class="pill streak-pill" title="Racha de días">🔥 <b id="streakNum">0</b></div>
+    <div class="pill coin-pill" title="Puntos de experiencia">⭐ <b id="xpNum">0</b></div>
+    <button id="btnInstallTop" class="pill install-pill" hidden title="Instalar la app">📲</button>
+  </header>
+
+  <!-- ================= PANTALLA: HABLAR ================= -->
+  <main class="screen active" id="screen-hablar">
+
+    <div class="seg" role="tablist" aria-label="Modo de práctica">
+      <button class="seg-btn active" data-mode="repeat">🗣 Repite</button>
+      <button class="seg-btn" data-mode="translate">🔄 Traduce</button>
+      <button class="seg-btn" data-mode="call">📞 Llamada</button>
+    </div>
+
+    <!-- ===== ESCENARIO DEL LORO ===== -->
+    <div class="stage" id="stage">
+      <div class="bubble" id="bubble">
+        <button class="bubble-flip" id="bubbleFlip" aria-label="Ver traducción">toca para ver la traducción</button>
+        <div class="bubble-en" id="bubbleEn">Hi, how are you?</div>
+        <div class="bubble-es" id="bubbleEs" hidden>¿Cómo estás?</div>
+        <button class="bubble-say" id="bubbleSay" title="Escuchar">🔊</button>
+      </div>
+
+      <div class="parrot-wrap" id="parrotWrap">
+        <svg id="parrotSvg" class="parrot" viewBox="0 0 320 350" role="img" aria-label="Loro parlanchín">
+          <defs>
+            <linearGradient id="gBody" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#63e894"/><stop offset="1" stop-color="#12a35c"/>
+            </linearGradient>
+            <linearGradient id="gHead" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#8bf7b6"/><stop offset="1" stop-color="#33cd77"/>
+            </linearGradient>
+            <linearGradient id="gBeak" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#ffc23d"/><stop offset="1" stop-color="#ff8c1a"/>
+            </linearGradient>
+            <linearGradient id="gBeak2" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#ffab2e"/><stop offset="1" stop-color="#f57b0b"/>
+            </linearGradient>
+          </defs>
+
+          <!-- rama -->
+          <rect x="24" y="306" width="272" height="20" rx="10" fill="#7c4f26"/>
+          <rect x="24" y="306" width="272" height="8" rx="4" fill="#9a6534"/>
+
+          <!-- cola -->
+          <g class="tail">
+            <rect x="146" y="238" width="24" height="86" rx="12" fill="#0e8a4e" transform="rotate(14 158 250)"/>
+            <rect x="164" y="244" width="24" height="88" rx="12" fill="#12a35c" transform="rotate(-4 176 254)"/>
+            <rect x="182" y="238" width="24" height="86" rx="12" fill="#0e8a4e" transform="rotate(-18 194 250)"/>
+          </g>
+
+          <!-- patas -->
+          <g class="feet" fill="#ff9f1c">
+            <path d="M126 292 q-4 16 8 22 q10 4 16-4" stroke="#ff9f1c" stroke-width="9" fill="none" stroke-linecap="round"/>
+            <path d="M196 292 q4 16-8 22 q-10 4-16-4" stroke="#ff9f1c" stroke-width="9" fill="none" stroke-linecap="round"/>
+          </g>
+
+          <!-- cuerpo -->
+          <ellipse cx="160" cy="222" rx="88" ry="92" fill="url(#gBody)"/>
+          <ellipse cx="160" cy="240" rx="54" ry="66" fill="#e6fff1" opacity=".5"/>
+
+          <!-- alas -->
+          <g class="wing wing-l">
+            <ellipse cx="84" cy="222" rx="30" ry="64" fill="#0f9155" transform="rotate(-8 84 222)"/>
+            <path d="M70 200 q14 30 8 62" stroke="#0a7a46" stroke-width="5" fill="none" stroke-linecap="round"/>
+          </g>
+          <g class="wing wing-r">
+            <ellipse cx="236" cy="222" rx="30" ry="64" fill="#0f9155" transform="rotate(8 236 222)"/>
+            <path d="M250 200 q-14 30-8 62" stroke="#0a7a46" stroke-width="5" fill="none" stroke-linecap="round"/>
+          </g>
+
+          <!-- cabeza -->
+          <g class="head">
+            <!-- penacho -->
+            <path class="crest" d="M140 56 q-10-34 8-44 q-4 24 12 34 z" fill="#ffd23d"/>
+            <path class="crest" d="M162 50 q4-36 24-42 q-12 24-6 44 z" fill="#ffb703"/>
+            <path class="crest" d="M120 66 q-26-24-24-46 q18 14 36 34 z" fill="#ff9f1c"/>
+
+            <circle cx="160" cy="124" r="76" fill="url(#gHead)"/>
+
+            <!-- cachetes -->
+            <ellipse cx="112" cy="150" rx="15" ry="10" fill="#ff9ec4" opacity=".55"/>
+            <ellipse cx="208" cy="150" rx="15" ry="10" fill="#ff9ec4" opacity=".55"/>
+
+            <!-- ojos -->
+            <g class="eyes">
+              <ellipse cx="132" cy="116" rx="19" ry="20" fill="#ffffff"/>
+              <ellipse cx="188" cy="116" rx="19" ry="20" fill="#ffffff"/>
+              <circle class="pupil" cx="134" cy="118" r="9" fill="#16242b"/>
+              <circle class="pupil" cx="190" cy="118" r="9" fill="#16242b"/>
+              <circle cx="138" cy="114" r="3.4" fill="#fff"/>
+              <circle cx="194" cy="114" r="3.4" fill="#fff"/>
+              <ellipse class="lid" cx="132" cy="116" rx="20" ry="21" fill="#4bd98a"/>
+              <ellipse class="lid" cx="188" cy="116" rx="20" ry="21" fill="#4bd98a"/>
+            </g>
+
+            <!-- pico -->
+            <ellipse class="mouth" cx="160" cy="164" rx="22" ry="14" fill="#5b1f1f"/>
+            <g class="beak-top">
+              <path d="M160 136 c26 0 38 22 26 42 c-6 11-16 15-26 15 s-20-4-26-15 c-12-20 0-42 26-42z" fill="url(#gBeak)"/>
+              <path d="M144 150 q16 8 32 0" stroke="#e8720d" stroke-width="4" fill="none" stroke-linecap="round" opacity=".6"/>
+            </g>
+            <g class="beak-bottom">
+              <path d="M160 176 c18 0 27 14 20 27 c-5 9-13 12-20 12 s-15-3-20-12 c-7-13 2-27 20-27z" fill="url(#gBeak2)"/>
+            </g>
+          </g>
+        </svg>
+
+        <div class="parrot-name" id="parrotName">Loro</div>
+      </div>
+
+    </div>
+
+    <!-- ===== CONTROLES ===== -->
+    <div class="controls" id="controls">
+      <button class="big-btn ghost" id="btnRepeat" title="Volver a escuchar">🔊<span>Escuchar</span></button>
+      <button class="big-btn mic" id="btnMic" title="Hablar en inglés">🎙<span>Hablar</span></button>
+      <button class="big-btn ghost" id="btnNext" title="Siguiente frase">➡️<span>Siguiente</span></button>
+    </div>
+
+    <!-- respuesta escrita (alternativa si el mic no está disponible) -->
+    <div class="answer-box" id="answerBox" hidden>
+      <input type="text" id="answerInput" placeholder="Escribe la frase en inglés…" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <button class="btn primary" id="btnCheck">Comprobar</button>
+    </div>
+
+    <div class="listen-bar" id="listenBar" hidden><span class="dots"></span> Loro te escucha…</div>
+    <div class="transcript" id="transcript" hidden></div>
+    <div class="feedback" id="feedback" hidden></div>
+
+    <div class="hint" id="talkHint">Toca 🎙 y <b>repite en inglés</b>. Loro te corrige al instante.</div>
+  </main>
+
+  <!-- ================= PANTALLA: LECCIONES ================= -->
+  <main class="screen" id="screen-lecciones">
+    <h2 class="screen-title">📚 Lecciones</h2>
+    <p class="screen-sub">Elige un tema, memoriza las tarjetas y demuestra lo aprendido.</p>
+    <div class="lesson-list" id="lessonList"></div>
+  </main>
+
+  <!-- ================= PANTALLA: JUEGO ================= -->
+  <main class="screen" id="screen-juego">
+    <div id="gameHome">
+      <h2 class="screen-title">🎮 Reto relámpago</h2>
+      <p class="screen-sub">10 preguntas, 12 segundos cada una. ¡Encadena aciertos y multiplica tus puntos!</p>
+      <div class="game-cards">
+        <button class="game-card" data-game="translate">🇪🇸➡️🇬🇧<b>Traducción</b><small>Del español al inglés</small></button>
+        <button class="game-card" data-game="listen">🔊👂<b>Escucha</b><small>¿Qué dijo Loro?</small></button>
+        <button class="game-card" data-game="fill">🧩<b>Completa</b><small>Rellena el hueco</small></button>
+      </div>
+      <div class="best-box" id="bestBox">🏆 Mejor puntaje: <b>0</b></div>
+    </div>
+
+    <div id="gamePlay" hidden>
+      <div class="game-hud">
+        <span id="qCounter">1/10</span>
+        <span class="combo" id="combo">x1</span>
+        <span>⭐ <b id="gameScore">0</b></span>
+      </div>
+      <div class="timer"><div class="timer-fill" id="timerFill"></div></div>
+      <div class="question" id="question"></div>
+      <div class="options" id="options"></div>
+      <button class="btn ghost block" id="btnQuitGame">Salir del reto</button>
+    </div>
+
+    <div id="gameEnd" hidden>
+      <div class="end-emoji" id="endEmoji">🎉</div>
+      <h2 class="screen-title" id="endTitle">¡Muy bien!</h2>
+      <div class="end-score">⭐ <b id="endScore">0</b> puntos</div>
+      <div class="end-detail" id="endDetail"></div>
+      <div class="row">
+        <button class="btn ghost" id="btnBackHome">Menú</button>
+        <button class="btn primary" id="btnAgain">Jugar otra vez</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- ================= PANTALLA: PERFIL ================= -->
+  <main class="screen" id="screen-perfil">
+    <div class="profile-head">
+      <div class="avatar">🦜</div>
+      <div>
+        <div class="lvl" id="lvlText">Nivel 1 · Pollito</div>
+        <div class="xpbar"><div class="xpfill" id="xpFill"></div></div>
+        <div class="xp-label" id="xpLabel">0 / 120 XP</div>
+      </div>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
+    <h3 class="sec-title">🏅 Insignias</h3>
+    <div class="badges" id="badges"></div>
+
+    <h3 class="sec-title">⚙️ Ajustes</h3>
+    <div class="settings">
+      <label class="setting">
+        <span>Velocidad de Loro</span>
+        <input type="range" id="rateRange" min="0.6" max="1.2" step="0.05" value="0.95">
+      </label>
+      <label class="setting">
+        <span>Voz de Loro <small class="muted">(elige la más natural)</small></span>
+        <div class="row">
+          <select id="voiceSelect"></select>
+          <button type="button" class="mini-btn" id="btnTestVoice">🔊</button>
+        </div>
+        <small class="muted" id="voiceWarn" hidden></small>
+      </label>
+      <label class="setting switch">
+        <span>Sonidos 🔊</span>
+        <input type="checkbox" id="soundToggle" checked>
+      </label>
+      <button class="btn block" id="btnInstallProfile">📲 Instalar en el celular</button>
+      <button class="btn ghost block" id="btnReset">borrar mi progreso</button>
+    </div>
+
+    <div class="foot-note">Hecho con 💚 para practicar inglés todos los días.</div>
+  </main>
+
+  <!-- ================= NAVEGACIÓN INFERIOR ================= -->
+  <nav class="tabbar">
+    <button class="tab active" data-screen="hablar">🦜<span>Hablar</span></button>
+    <button class="tab" data-screen="lecciones">📚<span>Lecciones</span></button>
+    <button class="tab" data-screen="juego">🎮<span>Juego</span></button>
+    <button class="tab" data-screen="perfil">🏆<span>Perfil</span></button>
+  </nav>
+</div>
+
+<!-- ================= MODAL LECCIÓN ================= -->
+<div class="modal hidden" id="lessonModal" role="dialog" aria-modal="true">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="lessonTitle">Lección</h2>
+      <button class="icon-btn" id="btnCloseLesson" aria-label="Cerrar">✕</button>
+    </div>
+
+    <div class="modal-body">
+      <!-- modo tarjetas -->
+      <div id="flashMode">
+        <div class="progress-line"><div class="progress-fill" id="flashProgress"></div></div>
+        <div class="flashcard" id="flashCard">
+          <div class="flash-en" id="flashEn">—</div>
+          <button class="flash-say" id="flashSay">🔊 Escuchar</button>
+          <div class="flash-es" id="flashEs" hidden>—</div>
+          <div class="flash-tip">toca la tarjeta para ver el español</div>
+        </div>
+        <div class="row">
+          <button class="btn ghost" id="btnAgainCard">🔁 Otra vez</button>
+          <button class="btn primary" id="btnKnownCard">✅ ¡Lo sé!</button>
+        </div>
+      </div>
+
+      <!-- modo mini-quiz -->
+      <div id="quizMode" hidden>
+        <div class="quiz-head">🎯 Última prueba: <span id="quizCounter">1/3</span></div>
+        <div class="quiz-q" id="quizQ"></div>
+        <div class="options" id="quizOpts"></div>
+      </div>
+
+      <!-- resultado -->
+      <div id="lessonDone" hidden>
+        <div class="big-emoji">🥳</div>
+        <h3 class="center">¡Lección completada!</h3>
+        <p class="center muted" id="lessonReward"></p>
+      </div>
+    </div>
+
+    <div class="modal-foot" id="lessonFoot">
+      <button class="btn ghost" id="btnExitLesson">Salir</button>
+      <button class="btn primary" id="btnStartQuiz" hidden>Empezar prueba</button>
+      <button class="btn primary" id="btnDoneLesson" hidden>¡Genial!</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= MODAL INSTALAR ================= -->
+<div class="modal hidden" id="installModal" role="dialog" aria-modal="true">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2>📲 Instalar Loro en tu celular</h2>
+      <button class="icon-btn" id="btnCloseInstall" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="setting-group" id="stepsAndroid" hidden>
+        <h3>Android · Chrome</h3>
+        <ol class="help-list">
+          <li>Abre el menú <b>⋮</b> de Chrome.</li>
+          <li>Toca <b>«Instalar aplicación»</b> o <b>«Añadir a pantalla de inicio»</b>.</li>
+          <li>Confirma con <b>Instalar</b>. ¡Listo! Tendrás el icono 🦜.</li>
+        </ol>
+      </div>
+      <div class="setting-group" id="stepsIos" hidden>
+        <h3>iPhone · Safari</h3>
+        <ol class="help-list">
+          <li>Abre esta página en <b>Safari</b> (no en Chrome).</li>
+          <li>Toca <b>Compartir ⬆️</b> (abajo al centro).</li>
+          <li>Elige <b>«Añadir a pantalla de inicio»</b> y luego <b>Añadir</b>.</li>
+        </ol>
+      </div>
+      <div class="setting-group" id="stepsPc" hidden>
+        <h3>Computador · Chrome / Edge</h3>
+        <ol class="help-list">
+          <li>Mira el ícono <b>Instalar</b> en la barra de direcciones.</li>
+          <li>O menú <b>⋮</b> → <b>«Instalar Loro»</b>.</li>
+        </ol>
+      </div>
+      <div class="tips">
+        <h4>¿Para qué instalarla?</h4>
+        <ul class="plain-list">
+          <li>Icono propio 🦜 y pantalla completa.</li>
+          <li>Se abre como una app normal, sin navegador.</li>
+          <li>Recuerda tu progreso, racha e insignias.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="btnCancelInstall">Ahora no</button>
+      <button class="btn primary" id="btnDoInstall">⬇ Instalar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= PANTALLA DE LLAMADA ================= -->
+<div class="call hidden" id="callScreen" role="dialog" aria-label="Llamada en inglés">
+  <div class="call-top">
+    <div class="call-status"><span class="live-dot" id="callDot"></span><span id="callStatus">Llamando…</span></div>
+    <div class="call-timer" id="callTimer">00:00</div>
+    <button class="icon-btn" id="btnEndTop" aria-label="Colgar">✕</button>
+  </div>
+
+  <div class="call-stage">
+    <div class="call-avatar" id="callAvatar">
+      <div class="call-face" id="faceParrot"></div>
+      <div class="call-face" id="facePerson" hidden>
+        <svg viewBox="0 0 200 200" class="parrot person" aria-label="Persona de IA">
+          <defs>
+            <linearGradient id="gPbg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#3f7fd6"/><stop offset="1" stop-color="#1d3f7a"/>
+            </linearGradient>
+          </defs>
+          <circle cx="100" cy="100" r="98" fill="url(#gPbg)"/>
+          <path d="M40 200 q10-52 60-52 t60 52 z" fill="#26355e"/>
+          <path d="M62 96 q-6-56 38-58 t38 58 v34 q-6-30-38-32 t-38 32 z" fill="#2f2620"/>
+          <ellipse cx="100" cy="104" rx="40" ry="46" fill="#f7cfa6"/>
+          <path d="M60 88 q4-40 40-42 q36 2 40 42 q-14-22-40-22 t-40 22z" fill="#3b2f27"/>
+          <ellipse cx="84" cy="104" rx="7" ry="8" fill="#22303a"/>
+          <ellipse cx="116" cy="104" rx="7" ry="8" fill="#22303a"/>
+          <circle cx="86" cy="101" r="2.6" fill="#fff"/>
+          <circle cx="118" cy="101" r="2.6" fill="#fff"/>
+          <path d="M88 126 q12 11 24 0" stroke="#c9776a" stroke-width="5" fill="none" stroke-linecap="round"/>
+          <ellipse cx="70" cy="118" rx="8" ry="5" fill="#f0a08f" opacity=".7"/>
+          <ellipse cx="130" cy="118" rx="8" ry="5" fill="#f0a08f" opacity=".7"/>
+          <path d="M52 96 q0-46 48-46 t48 46" stroke="#1b2436" stroke-width="9" fill="none" stroke-linecap="round"/>
+          <rect x="44" y="92" width="18" height="30" rx="9" fill="#1b2436"/>
+          <rect x="138" y="92" width="18" height="30" rx="9" fill="#1b2436"/>
+          <path d="M53 120 q4 24 30 26" stroke="#1b2436" stroke-width="6" fill="none" stroke-linecap="round"/>
+          <circle cx="86" cy="147" r="6" fill="#1b2436"/>
+        </svg>
+      </div>
+    </div>
+    <div class="call-name" id="callName">🦜 Loro</div>
+    <div class="wave" id="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+
+  <div class="call-log" id="callLog"></div>
+
+  <button class="call-cta" id="btnAI" hidden>🚀 Conectar la IA gratis <small>solo la primera vez</small></button>
+
+  <div class="call-sub" id="callSub" hidden></div>
+
+  <form class="call-type" id="callType" hidden>
+    <input type="text" id="callInput" placeholder="Escribe en inglés…" autocomplete="off" autocapitalize="none" spellcheck="false">
+    <button type="submit" class="btn primary">➤</button>
+  </form>
+
+  <div class="call-controls">
+    <button class="cc" id="btnTalk"><span class="cc-ico">🎙</span><span class="cc-lb">Hablar</span></button>
+    <button class="cc end" id="btnEnd"><span class="cc-ico">📵</span><span class="cc-lb">Colgar</span></button>
+    <button class="cc" id="btnSwap"><span class="cc-ico">🔁</span><span class="cc-lb">Cambiar</span></button>
+  </div>
+  <div class="call-hint" id="callHint">Toca 🎙 y pregúntale en inglés</div>
+</div>
+
+<canvas id="confetti"></canvas>
+<div class="toasts" id="toasts"></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+<script src="call.js"></script>
+</body>
+</html>

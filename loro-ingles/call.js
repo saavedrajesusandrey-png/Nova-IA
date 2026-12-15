@@ -1,0 +1,470 @@
+/* ============================================================
+   📞 LLAMADA CON LA IA — hablas y Loro te contesta de verdad
+   (usa el motor gratis de Pollinations; si no hay internet,
+    contesta con las respuestas locales)
+   ============================================================ */
+'use strict';
+
+const AI_URL = 'https://text.pollinations.ai/openai';
+
+const Call = {
+  on:false, muted:false, listening:false, busy:false,
+  turns:0, xp:0, t0:0, tick:0, rec:null,
+  avatar:'loro', history:[], ready:false
+};
+
+let AI_OK = false, AI_WARNED = false;
+function hideAiBanner(){ const b = $('#btnAI'); if (b) b.hidden = true; }
+function prepareAI(){
+  let signed = false;
+  try{ signed = !!(window.puter && puter.auth && puter.auth.isSignedIn && puter.auth.isSignedIn()); }catch(e){}
+  if (AI_OK || signed){ hideAiBanner(); return; }
+  const b = $('#btnAI'); if (b){ b.hidden = false; b.innerHTML = '🚀 Activar la IA gratis <small>una sola vez · pide cuenta con Google o Apple</small>'; }
+  loadPuter();
+}
+
+const GREETINGS = [
+  { en:"Hey! It's Loro. How are you today?",                       es:'¡Hola! Soy Loro. ¿Cómo estás hoy?' },
+  { en:'Hi there! Ready to practice English? What did you do today?', es:'¡Hola! ¿Listo para practicar inglés? ¿Qué hiciste hoy?' },
+  { en:"Welcome to your English call! Tell me something about your day.", es:'¡Bienvenida a tu llamada en inglés! Cuéntame algo de tu día.' },
+  { en:"Hello, my friend! I am happy to hear you. How is your family?", es:'¡Hola, amigo! Me alegra escucharte. ¿Cómo está tu familia?' }
+];
+
+/* ---------------- abrir / cerrar ---------------- */
+function openCall(){
+  Call.on = true; Call.muted = false; Call.listening = false; Call.busy = false;
+  Call.turns = 0; Call.xp = 0; Call.history = []; Call.t0 = Date.now();
+  AI_WARNED = false;
+  prepareAI();
+
+  $('#callLog').innerHTML = '';
+  $('#callSub').hidden = true;
+  $('#callType').hidden = true;
+  $('#callTimer').textContent = '00:00';
+  $('#callHint').textContent = 'Toca 🎙 y pregúntale en inglés';
+  $('#btnTalk').classList.remove('live');
+  $('#faceParrot').hidden = Call.avatar !== 'loro';
+  $('#facePerson').hidden = Call.avatar === 'loro';
+
+  cloneParrot();
+  $('#callScreen').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+
+  clearInterval(Call.tick);
+  Call.tick = setInterval(tickTimer, 1000);
+
+  setStatus('Llamando…');
+  ringTone();
+
+  setTimeout(async () => {
+    if (!Call.on) return;
+    setStatus('Conectado');
+    await assistantSay(randomOf(GREETINGS), false);
+  }, 1900);
+}
+function cloneParrot(){
+  if ($('#faceParrot').childNodes.length) return;
+  const src = $('#parrotSvg');
+  if (!src) return;
+  const c = src.cloneNode(true);
+  c.removeAttribute('id');
+  $('#faceParrot').appendChild(c);
+}
+function closeCall(){
+  if (!Call.on) return;
+  Call.on = false;
+  clearInterval(Call.tick);
+  stopListening();
+  try{ speechSynthesis.cancel(); }catch(e){}
+  parrotTalking(false);
+  waveOn(false);
+  $('#callScreen').classList.add('hidden');
+  document.body.style.overflow = '';
+
+  const secs = Math.max(1, Math.floor((Date.now() - Call.t0) / 1000));
+  const mins = Math.max(1, Math.round(secs / 60));
+  setMode(mode, true);
+
+  if (Call.turns > 0){
+    toast('📞 Llamada de ' + mins + ' min · ' + Call.turns + ' intercambios · ⭐+' + Call.xp + ' XP');
+    if (Call.turns >= 4){ confetti(80); sfx.cheer(); }
+    checkBadges();
+  }
+}
+
+/* ---------------- UI de la llamada ---------------- */
+function setStatus(t){ $('#callStatus').textContent = t; }
+function waveOn(on){ $('#wave').classList.toggle('on', !!on); }
+function tickTimer(){
+  const s = Math.floor((Date.now() - Call.t0) / 1000);
+  $('#callTimer').textContent =
+    String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+}
+function addMsg(kind, en, es){
+  const d = document.createElement('div');
+  d.className = 'msg ' + kind;
+  d.innerHTML = '<b>' + esc(en) + '</b>' + (es ? '<small>' + esc(es) + '</small>' : '');
+  const log = $('#callLog');
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+  return d;
+}
+function showSub(text){
+  const el = $('#callSub');
+  if (!text){ el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = '✏️ ' + text;
+}
+let typingEl = null;
+function typing(on){
+  const log = $('#callLog');
+  if (on && !typingEl){
+    typingEl = document.createElement('div');
+    typingEl.className = 'msg ai typing';
+    typingEl.innerHTML = '<i></i><i></i><i></i>';
+    log.appendChild(typingEl);
+    log.scrollTop = log.scrollHeight;
+  } else if (!on && typingEl){
+    typingEl.remove(); typingEl = null;
+  }
+}
+function ringTone(){
+  if (!S.sound) return;
+  for (let i = 0; i < 3; i++){
+    tone(941, .45, 'sine', i * .95, .09);
+    tone(1477, .45, 'sine', i * .95 + .06, .07);
+  }
+}
+
+/* ---------------- hablar (respuesta del loro) ---------------- */
+async function assistantSay(reply, withTyping){
+  if (!Call.on) return;
+  Call.busy = true;
+  if (withTyping !== false){
+    setStatus('Pensando…'); typing(true);
+    await wait(650 + Math.random() * 700);
+    typing(false);
+    if (!Call.on){ Call.busy = false; return; }
+  }
+  addMsg('ai', reply.en, reply.es);
+  if (reply.correction) showSub('Loro corrige: <b>' + esc(reply.correction) + '</b>');
+
+  setStatus('Hablando…');
+  waveOn(true);
+  $('#callAvatar').classList.add('speaking');
+  await speakNatural(reply.en);
+  $('#callAvatar').classList.remove('speaking');
+  waveOn(false);
+
+  if (!Call.on){ Call.busy = false; return; }
+  Call.busy = false;
+  setStatus('En espera');
+  listen();
+}
+
+/* ---------------- escuchar (voz del usuario) ---------------- */
+function listen(){
+  if (!Call.on || Call.muted || Call.busy || Call.listening) return;
+  if (!SR){ $('#callType').hidden = false; setStatus('Escribe tu respuesta'); $('#callInput').focus(); return; }
+  try{
+    const r = new SR();
+    r.lang = 'en-US';
+    r.interimResults = true;
+    r.maxAlternatives = 3;
+    r.continuous = false;
+    Call.rec = r;
+    let heard = '';
+
+    r.onstart = () => {
+      Call.listening = true;
+      setStatus('Te escucho…');
+      waveOn(true);
+      $('#btnTalk').classList.add('live');
+      $('#callHint').textContent = 'Habla en inglés…';
+    };
+    r.onresult = e => {
+      let t = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) t += e.results[i][0].transcript;
+      if (e.results[e.results.length - 1].isFinal) heard = t;
+    };
+    r.onerror = ev => {
+      Call.listening = false;
+      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed'){
+        setStatus('Sin micrófono');
+        $('#callHint').textContent = 'Activa el permiso del micrófono o escribe abajo ✍️';
+        $('#callType').hidden = false;
+      } else if (ev.error === 'no-speech'){
+        setStatus('No te escuché');
+      } else if (ev.error !== 'aborted'){
+        setStatus('En espera');
+        $('#callHint').textContent = 'Toca 🎙 para hablar';
+      }
+    };
+    r.onend = () => {
+      Call.listening = false;
+      waveOn(false);
+      $('#btnTalk').classList.remove('live');
+      if (!Call.on) return;
+      const t = (heard || '').trim();
+      if (t){ userSaid(t); return; }
+      setStatus('En espera');
+      $('#callHint').textContent = 'Toca 🎙 y pregúntale en inglés';
+    };
+    r.start();
+  }catch(e){
+    Call.listening = false;
+    setStatus('En espera');
+    $('#callHint').textContent = 'Toca 🎙 para hablar';
+  }
+}
+function stopListening(){
+  Call.listening = false;
+  try{ Call.rec && Call.rec.stop(); }catch(e){}
+  waveOn(false);
+  $('#btnTalk').classList.remove('live');
+}
+
+/* ---------------- lo que dice el usuario ---------------- */
+async function userSaid(text){
+  if (!Call.on) return;
+  /* espera a que el Loro termine de hablar (máx. 12 s) */
+  let guard = 0;
+  while (Call.busy && Call.on && guard < 60){ await wait(200); guard++; }
+  if (!Call.on || Call.busy) return;
+  Call.busy = true;
+  stopListening();
+  $('#callType').hidden = true;
+  $('#callInput').value = '';
+  showSub('');
+
+  addMsg('me', text, '');
+  Call.turns++; S.said++; save(); renderHud();
+
+  setStatus('Pensando…'); typing(true);
+  const reply = await getReply(text);
+  typing(false);
+  if (!Call.on){ Call.busy = false; return; }
+
+  Call.history.push({ role:'user', content:text });
+  Call.history.push({ role:'assistant', content: reply.en + (reply.es ? ' | ' + reply.es : '') });
+  if (Call.history.length > 12) Call.history.splice(0, Call.history.length - 12);
+
+  const xp = 6; Call.xp += xp; addXp(xp, true);
+  Call.busy = false;
+  await assistantSay(reply, false);
+}
+
+/* ---------------- IA gratis (con respaldo local) ---------------- */
+async function getReply(text){
+  try{
+    const r = await aiFetch(text);
+    if (r && r.en) return r;
+  }catch(e){}
+  if (!AI_WARNED){
+    AI_WARNED = true;
+    addMsg('sys', '📶 IA sin conectar: uso respuestas de respaldo. Toca 🚀 para activar la IA gratis.');
+    if (!AI_OK) $('#btnAI').hidden = false;
+  }
+  return localReply(text);
+}
+
+/* ---------------- conectores de IA ---------------- */
+function tutorPrompt(name){
+  return 'Eres ' + name + ', una IA cálida y divertida que da clase de inglés por teléfono. ' +
+    'Responde SOLO en inglés sencillo y natural (nivel A2-B1), máximo 2 frases, con personalidad. ' +
+    'Si el usuario escribe en español o comete un error, ayúdalo con amabilidad. ' +
+    'Formato EXACTO de respuesta, sin nada más: TU RESPUESTA EN INGLÉS | traducción al español' +
+    ' ( | corrección: versión correcta solo si el usuario se equivocó). ' +
+    'Ejemplo: I am great, thanks! And you? | ¡Estoy genial, gracias! ¿Y tú?';
+}
+function historyForPrompt(){
+  if (!Call.history.length) return '';
+  return '\n\nConversación hasta ahora:\n' + Call.history.slice(-8).map(m =>
+    (m.role === 'user' ? 'Usuario: ' : nameOf() + ': ') + m.content).join('\n');
+}
+function nameOf(){ return Call.avatar === 'person' ? 'Ana' : 'Loro'; }
+
+async function aiFetch(text){
+  const signed = !!(window.puter && puter.auth && puter.auth.isSignedIn && puter.auth.isSignedIn());
+  if (signed){
+    try{ const r = await puterFetch(text); if (r && r.en) return r; }catch(e){}
+  }
+  try{ const r = await pollinationsFetch(text); if (r && r.en) return r; }catch(e){}
+  return null;
+}
+
+/* --- 1) Puter (IA gratis, requiere conexión una vez) --- */
+function loadPuter(){
+  return new Promise(resolve => {
+    if (window.puter) return resolve(true);
+    if (window.__puterLoading) return resolve(false);
+    window.__puterLoading = true;
+    const s = document.createElement('script');
+    s.src = 'https://js.puter.com/v2/';
+    s.onload = () => resolve(true);
+    s.onerror = () => resolve(false);
+    document.head.appendChild(s);
+  });
+}
+async function puterFetch(text){
+  const ready = await loadPuter();
+  if (!ready || !window.puter) return null;
+  if (!puter.auth.isSignedIn()) return null;
+
+  const prompt = tutorPrompt(nameOf()) + historyForPrompt() +
+    '\n\nAhora el usuario dice: ' + text + '\n\nTu respuesta (formato EN | ES):';
+
+  const job = Promise.resolve(puter.ai.chat(prompt)).then(resp => {
+    if (!resp) return null;
+    if (typeof resp === 'string') return resp;
+    if (resp.message && typeof resp.message.content === 'string') return resp.message.content;
+    if (resp.message && Array.isArray(resp.message.content)){
+      return resp.message.content.map(c => (typeof c === 'string' ? c : c.text || '')).join('');
+    }
+    if (typeof resp.text === 'function') return '';
+    return null;
+  });
+  const winner = await Promise.race([
+    job,
+    wait(18000).then(() => null)
+  ]);
+  if (!winner) return null;
+  AI_OK = true; hideAiBanner();
+  return parseReply(winner);
+}
+
+/* --- 2) Pollinations (gratis sin clave; a veces bloqueado) --- */
+async function pollinationsFetch(text){
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const to = setTimeout(() => { try{ ctrl && ctrl.abort(); }catch(e){} }, 8000);
+  try{
+    const res = await fetch(AI_URL, {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json' },
+      body: JSON.stringify({ model:'openai-fast', referrer:'loro-ingles', temperature:.85,
+        messages:[{ role:'system', content:tutorPrompt(nameOf()) }]
+          .concat(Call.history, [{ role:'user', content:text }]) }),
+      signal: ctrl ? ctrl.signal : undefined
+    });
+    clearTimeout(to);
+    if (!res.ok) return null;
+    const j = await res.json();
+    const txt = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+    if (!txt) return null;
+    return parseReply(txt);
+  }catch(e){ clearTimeout(to); return null; }
+}
+
+function looksSpanish(s){
+  return /[ñáéíóú¿¡]/i.test(s) || /\b(hola|gracias|cómo|estoy|estás|estoy|quiero|tengo|para|pero|una|del)\b/i.test(s);
+}
+function parseReply(txt){
+  let t = String(txt).trim().replace(/^["'`]+|["'`]+$/g, '').replace(/\*\*/g, '');
+  t = t.replace(/\s*\n\s*/g, ' | ').replace(/\s*\|\s*\|\s*/g, ' | ');
+  const parts = t.split(/\s*\|\s*/).map(p => p.trim()).filter(Boolean);
+  let en = parts[0] || t;
+  let es = parts[1] || '';
+  let cor = parts[2] || '';
+
+  if (parts.length > 1 && looksSpanish(en) && !looksSpanish(es)){ const a = en; en = es; es = a; }
+  en = en.replace(/^(english|en)\s*:\s*/i, '').trim();
+  es = es.replace(/^(español|es|spanish)\s*:\s*/i, '').trim();
+  cor = cor.replace(/^(correcci[oó]n|correct|corregido)\s*:\s*/i, '').trim();
+  if (cor && looksSpanish(cor) && !/[a-z]{4,}/i.test(cor)) cor = '';
+  return { en, es, correction: cor };
+}
+
+/* respaldo sin internet: respuestas locales con personalidad */
+function localReply(text){
+  const hit = FREE_REPLIES.find(r => r.test.test(text));
+  if (hit) return { en:hit.say, es:hit.es, correction:'' };
+  if (/\?$/.test(text.trim())) return { en:'Good question! Tell me a little more, please.', es:'¡Buena pregunta! Cuéntame un poco más, por favor.', correction:'' };
+  if (randomOf([true, false])) return { en:'I see! Keep going, your English is getting better.', es:'¡Ya veo! Sigue así, tu inglés está mejorando.', correction:'' };
+  if (randomOf([true, false])) return { en:'Nice! Now say a longer sentence with two ideas.', es:'¡Bien! Ahora di una frase más larga con dos ideas.', correction:'' };
+  return { en:'Hmm, interesting! Can you say that again in another way?', es:'¡Interesante! ¿Puedes decirlo de otra manera?', correction:'' };
+}
+
+/* ---------------- controles ---------------- */
+$('#btnEnd').addEventListener('click', closeCall);
+$('#btnEndTop').addEventListener('click', closeCall);
+
+$('#btnTalk').addEventListener('click', () => {
+  if (!Call.on) return;
+  if (Call.busy){ $('#callHint').textContent = 'Loro está hablando… esperá un segundo'; return; }
+  if (Call.listening){
+    stopListening();
+    Call.muted = true;
+    setStatus('Silencio');
+    $('#callHint').textContent = 'Micrófono en pausa — toca 🎙 otra vez';
+    return;
+  }
+  Call.muted = false;
+  listen();
+});
+
+$('#btnSwap').addEventListener('click', () => {
+  if (!Call.on) return;
+  Call.avatar = Call.avatar === 'loro' ? 'person' : 'loro';
+  $('#faceParrot').hidden = Call.avatar !== 'loro';
+  $('#facePerson').hidden = Call.avatar === 'loro';
+  $('#callName').innerHTML = Call.avatar === 'loro'
+    ? '🦜 Loro <small>tu profesor de inglés</small>'
+    : '👩‍💼 Ana <small>profesora de IA</small>';
+  sfx.pop();
+});
+
+$('#callType').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = $('#callInput').value.trim();
+  if (!v || Call.busy) return;
+  userSaid(v);
+});
+
+$('#callName').innerHTML = '🦜 Loro <small>tu profesor de inglés</small>';
+
+/* ---------------- conectar la IA gratis (Puter) ---------------- */
+$('#btnAI').addEventListener('click', async () => {
+  const btn = $('#btnAI');
+  btn.disabled = true;
+
+  /* 1) lanza la ventana YA (con el gesto del toque recién) para que el
+        navegador no la bloquee */
+  try{ if (window.puter && puter.auth) puter.auth.signIn().catch(() => {}); }catch(e){}
+
+  /* 2) si la librería aún no cargaba, cárgala */
+  const ok = await loadPuter();
+  if (!ok || !window.puter){
+    btn.disabled = false;
+    toast('No pude cargar la IA. Revisa tu internet 📶', true);
+    return;
+  }
+  try{
+    if (puter.auth.isSignedIn()){
+      AI_OK = true; hideAiBanner();
+      toast('IA conectada ✅'); sfx.good();
+      return;
+    }
+    puter.auth.signIn().catch(() => {});
+  }catch(e){}
+
+  setStatus('Conectando IA…');
+  btn.innerHTML = '⏳ Se abrió una ventana: crea tu cuenta gratis y toca <b>Continue</b>';
+
+  let n = 0;
+  const iv = setInterval(() => {
+    n++;
+    let signed = false;
+    try{ signed = !!(window.puter && puter.auth.isSignedIn()); }catch(e){}
+    if (signed){
+      clearInterval(iv); AI_OK = true; hideAiBanner();
+      toast('✅ IA conectada: Loro ahora te responde de verdad'); sfx.good();
+      setStatus('En espera');
+    } else if (n >= 60){
+      clearInterval(iv);
+      btn.disabled = false;
+      btn.innerHTML = '🚀 Reintentar conexión <small>permite las ventanas emergentes</small>';
+      setStatus('En espera');
+      toast('No se completó el acceso. Vuelve a tocar 🚀', true);
+    }
+  }, 1000);
+});
