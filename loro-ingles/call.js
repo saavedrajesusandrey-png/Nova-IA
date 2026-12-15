@@ -5,7 +5,7 @@
    ============================================================ */
 'use strict';
 
-const AI_URL = 'https://text.pollinations.ai/openai';
+/* (IA por texto: solo Puter — el resto de proveedores gratuitos está bloqueado) */
 
 const Call = {
   on:false, muted:false, listening:false, busy:false,
@@ -236,17 +236,19 @@ function stopListening(){
 /* ---------------- lo que dice el usuario ---------------- */
 async function userSaid(text){
   if (!Call.on) return;
-  /* espera a que el Loro termine de hablar (máx. 12 s) */
-  let guard = 0;
-  while (Call.busy && Call.on && guard < 60){ await wait(200); guard++; }
-  if (!Call.on || Call.busy) return;
-  Call.busy = true;
-  stopListening();
+  /* el mensaje se muestra YA, aunque el Loro siga hablando */
+  addMsg('me', text, '');
+  showSub('');
   $('#callType').hidden = true;
   $('#callInput').value = '';
-  showSub('');
 
-  addMsg('me', text, '');
+  /* espera a que el Loro termine de hablar (máx. 15 s) */
+  let guard = 0;
+  while (Call.busy && Call.on && guard < 75){ await wait(200); guard++; }
+  if (!Call.on) return;
+  Call.busy = true;
+  stopListening();
+
   Call.turns++; S.said++; save(); renderHud();
 
   setStatus('Pensando…'); typing(true);
@@ -303,7 +305,8 @@ async function aiFetch(text){
   if (signed){
     try{ const r = await puterFetch(text); if (r && r.en) return r; }catch(e){}
   }
-  try{ const r = await pollinationsFetch(text); if (r && r.en) return r; }catch(e){}
+  /* Pollinations texto está bloqueado (403) y solo retrasaba la respuesta:
+     si no hay IA conectada, respondemos al instante con localReply(). */
   return null;
 }
 
@@ -355,24 +358,10 @@ async function puterFetch(text){
 
 /* --- 2) Pollinations (gratis sin clave; a veces bloqueado) --- */
 async function pollinationsFetch(text){
-  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const to = setTimeout(() => { try{ ctrl && ctrl.abort(); }catch(e){} }, 8000);
-  try{
-    const res = await fetch(AI_URL, {
-      method:'POST',
-      headers:{ 'Content-Type':'application/json' },
-      body: JSON.stringify({ model:'openai-fast', referrer:'loro-ingles', temperature:.85,
-        messages:[{ role:'system', content:tutorPrompt(nameOf()) }]
-          .concat(Call.history, [{ role:'user', content:text }]) }),
-      signal: ctrl ? ctrl.signal : undefined
-    });
-    clearTimeout(to);
-    if (!res.ok) return null;
-    const j = await res.json();
-    const txt = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-    if (!txt) return null;
-    return parseReply(txt);
-  }catch(e){ clearTimeout(to); return null; }
+  /* Desactivado: text.pollinations.ai devuelve 403 (Turnstile) y solo
+     añadía 8 s de espera y un error en consola en cada respuesta.
+     Se conserva la función por si el servicio vuelve a funcionar. */
+  return null;
 }
 
 function looksSpanish(s){
@@ -436,7 +425,9 @@ $('#btnSwap').addEventListener('click', () => {
 $('#callType').addEventListener('submit', e => {
   e.preventDefault();
   const v = $('#callInput').value.trim();
-  if (!v || Call.busy) return;
+  if (!v) return;
+  /* no descartamos si el Loro sigue hablando: userSaid() espera a que termine */
+  $('#callInput').value = '';
   userSaid(v);
 });
 
