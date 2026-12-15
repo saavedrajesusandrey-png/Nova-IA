@@ -64,18 +64,24 @@ function openCall(){
 }
 function cloneParrot(){
   if ($('#faceParrot').childNodes.length) return;
-  const src = $('#parrotSvg');
-  if (!src) return;
-  const c = src.cloneNode(true);
-  c.removeAttribute('id');
-  $('#faceParrot').appendChild(c);
+  /* retrato realista del loro (foto IA); si falla, se clona el dibujo */
+  const img = document.createElement('img');
+  img.className = 'parrot parrot-photo';
+  img.src = 'assets/loro-real.jpg';
+  img.alt = '🦜 Loro';
+  img.onerror = () => {
+    $('#faceParrot').innerHTML = '';
+    const src = $('#parrotSvg');
+    if (src){ const c = src.cloneNode(true); c.removeAttribute('id'); $('#faceParrot').appendChild(c); }
+  };
+  $('#faceParrot').appendChild(img);
 }
 function closeCall(){
   if (!Call.on) return;
   Call.on = false;
   clearInterval(Call.tick);
   stopListening();
-  try{ speechSynthesis.cancel(); }catch(e){}
+  try{ stopVoice(); }catch(e){ try{ speechSynthesis.cancel(); }catch(e2){} }
   parrotTalking(false);
   waveOn(false);
   $('#callScreen').classList.add('hidden');

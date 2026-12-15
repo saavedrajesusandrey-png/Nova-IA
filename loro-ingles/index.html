@@ -52,6 +52,9 @@
       </div>
 
       <div class="parrot-wrap" id="parrotWrap">
+        <!-- Loro realista (foto generada con IA). Si no carga, se ve el dibujo de abajo -->
+        <img id="parrotPhoto" class="parrot parrot-photo" src="assets/loro-real.jpg"
+             alt="🦜 Loro, tu profesor de inglés" onerror="this.remove()">
         <svg id="parrotSvg" class="parrot" viewBox="0 0 320 350" role="img" aria-label="Loro parlanchín">
           <defs>
             <linearGradient id="gBody" x1="0" y1="0" x2="1" y2="1">
@@ -234,6 +237,7 @@
           <button type="button" class="mini-btn" id="btnTestVoice">🔊</button>
         </div>
         <small class="muted" id="voiceWarn" hidden></small>
+        <small class="muted" id="voiceAI"></small>
       </label>
       <label class="setting switch">
         <span>Sonidos 🔊</span>

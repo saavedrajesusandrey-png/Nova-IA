@@ -1,5 +1,5 @@
 /* 🦜 Loro — service worker: funciona sin internet */
-const CACHE = 'loro-v1';
+const CACHE = 'loro-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const ASSETS = [
   './call.js',
   './data.js',
   './manifest.json',
+  './assets/loro-real.jpg',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',

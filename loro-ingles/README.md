@@ -1,9 +1,9 @@
 # 🦜 Loro English — aprende inglés hablando con un loro
 
 Una **app para el celular** (PWA) que te enseña inglés de forma divertida:
-un **loro parlanchín en pantalla** que te habla en inglés, te escucha con el
-micrófono y **te corrige al instante**. Además tiene **llamada con IA**:
-tú preguntas y él te contesta.
+un **loro realista en pantalla** (foto generada con IA) que te habla en inglés,
+te escucha con el micrófono y **te corrige al instante**. Además tiene
+**llamada con IA**: tú preguntas y él te contesta, con **voz humana**.
 
 > Gratis, sin registro, sin anuncios. Solo necesitas internet para la llamada.
 
@@ -58,11 +58,18 @@ Al entrar en **📞 Llamada** verás el cartel amarillo **🚀 Activar la IA gra
 
 ## 🔊 Que no suene robótico
 
-En **🏆 Perfil → Ajustes**:
+La app tiene **dos niveles de voz**:
 
-1. **Velocidad de Loro**: déjala en `0.9 – 1.0` (más lento suena peor).
-2. **Voz de Loro**: elige la voz que diga **“Online”** o **“Natural”** —
-   es la que suena más humana.
+1. **Voz humana (IA)** — al conectar la IA (ver arriba), Loro habla con voces
+   neuronales de alta calidad (AWS Polly *neural*): suena **natural, como una
+   persona**. Se activa sola y se guarda un mensaje `🔊 Voz humana activada`.
+2. **Voz del dispositivo** — si aún no conectas la IA, usa la voz del teléfono.
+
+Para afinar la voz del dispositivo, en **🏆 Perfil → Ajustes**:
+
+1. **Velocidad de Loro**: déjala en `0.9 – 1.0`.
+2. **Voz de Loro**: elige la voz que diga **“Online”**, **“Natural”** o
+   **“Enhanced”** — suena más humana.
 3. Si **no hay voces en inglés**: en Android ve a *Ajustes → Idioma y voz →
    Google → Texto a voz → Instalar voces → Inglés*. En iPhone ya vienen.
 
@@ -79,6 +86,8 @@ loro-ingles/
 ├── call.js         ← la llamada con IA
 ├── manifest.json   ← manifiesto PWA (para instalar)
 ├── sw.js           ← service worker (funciona sin internet)
+├── assets/
+│   └── loro-real.jpg ← retrato realista del loro (imagen generada con IA)
 └── icons/          ← iconos 192 / 512 / favicon
 ```
 

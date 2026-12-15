@@ -70,10 +70,12 @@ function voiceScore(v){
   let s = 0;
   if (v.localService === false) s += 60;
   if (/natural|neural/.test(n)) s += 55;
+  if (/online|enhanced|premium|wavenet|fluent/.test(n)) s += 40;
   if (/google (us |uk )?english/.test(n)) s += 45;
+  if (/google/.test(n)) s += 18;
   if (/aria|jenny|ava|allison|samantha|sonia|libby|guy|nicky|zira/.test(n)) s += 22;
   if (/^en[-_]us/.test(l)) s += 25; else if (/^en/.test(l)) s += 12;
-  if (/compact|offline|espeak|unit test/.test(n)) s -= 60;
+  if (/compact|offline|espeak|unit test|tiny/.test(n)) s -= 60;
   if (/spanish|español/.test(n)) s -= 50;
   return s;
 }
@@ -123,26 +125,92 @@ async function speakNatural(text){
 
 function speak(text, opts = {}){
   opts = Object.assign({ lang:'en', slow:false }, opts);
+  const token = ++speakToken;
+  if (!text){ parrotTalking(false); return Promise.resolve(); }
+  parrotTalking(true);
+  const finish = () => { if (token === speakToken) parrotTalking(false); };
+  /* 1) voz humana (IA Puter) si la cuenta está conectada
+     2) si no, voz del dispositivo */
+  return humanSpeak(text, opts.lang, token)
+    .then(human => {
+      if (token !== speakToken) return;
+      if (human){ finish(); return; }
+      return localSpeak(text, opts, token).then(finish);
+    })
+    .catch(() => finish());
+}
+
+/* ---------------- voz humana por IA (Puter txt2speech) ---------------- */
+let curAudio = null, humanVoiceSeen = false;
+const ttsCache = new Map();
+
+function humanVoiceReady(){
+  try{
+    return !!(window.puter && puter.ai && typeof puter.ai.txt2speech === 'function' &&
+              puter.auth && puter.auth.isSignedIn());
+  }catch(e){ return false; }
+}
+/* Detiene cualquier voz (IA o dispositivo). La llama también la llamada. */
+function stopVoice(){
+  speakToken++;
+  try{ speechSynthesis.cancel(); }catch(e){}
+  if (curAudio){ try{ curAudio.pause(); }catch(e){} curAudio = null; }
+  parrotTalking(false);
+}
+
+async function humanSpeak(text, lang, token){
+  if (!humanVoiceReady()) return false;
+  try{
+    const opts = lang === 'es'
+      ? { provider:'aws-polly', engine:'neural', voice:'Lupe',   language:'es-MX' }
+      : { provider:'aws-polly', engine:'neural', voice:'Matthew', language:'en-US' };
+    let audio = ttsCache.get(text);
+    if (!audio){
+      audio = await puter.ai.txt2speech(text, opts);
+      if (!audio || typeof audio.play !== 'function') return false;
+      ttsCache.set(text, audio);
+    }
+    if (token !== speakToken) return true;
+    try{ speechSynthesis.cancel(); }catch(e){}
+    if (curAudio && curAudio !== audio){ try{ curAudio.pause(); }catch(e){} }
+    curAudio = audio;
+    try{ audio.currentTime = 0; }catch(e){}
+    await audio.play();
+    if (!humanVoiceSeen){
+      humanVoiceSeen = true;
+      toast('🔊 Voz humana activada: Loro ya no suena robótico');
+    }
+    /* espera a que termine de hablar (con tope de seguridad) */
+    await new Promise(res => {
+      let done = false;
+      const fin = () => { if (!done){ done = true; res(); } };
+      audio.addEventListener('ended', fin, { once:true });
+      audio.addEventListener('error', fin, { once:true });
+      setTimeout(fin, Math.max(2500, text.length * 140));
+    });
+    return true;
+  }catch(e){ return false; }
+}
+
+/* Voz del dispositivo (respaldo) */
+function localSpeak(text, opts, token){
   return new Promise(resolve => {
-    if (!('speechSynthesis' in window) || !text){ resolve(); return; }
-    const token = ++speakToken;
+    if (!('speechSynthesis' in window)){ resolve(); return; }
     let finished = false;
-    const finish = () => {
-      if (finished) return;
-      finished = true; clearTimeout(timer);
-      if (token === speakToken) parrotTalking(false);
-      resolve();
-    };
+    const finish = () => { if (finished) return; finished = true; clearTimeout(timer); resolve(); };
     try{ speechSynthesis.cancel(); }catch(e){}
     const u = new SpeechSynthesisUtterance(text);
     if (opts.lang === 'es'){ u.lang = 'es-ES'; if (esVoice) u.voice = esVoice; }
     else { u.lang = 'en-US'; if (enVoice) u.voice = enVoice; }
     u.rate = opts.slow ? .72 : S.rate;
-    u.pitch = 1.06;
+    /* tono distinto en cada frase: suena menos monótono */
+    u.pitch = 1.0 + ((text.charCodeAt(0) || 100) % 6) * 0.025;
     u.onend = finish; u.onerror = finish;
     const timer = setTimeout(finish, Math.max(2200, text.length * 150));
-    parrotTalking(true);
-    setTimeout(() => { if (token !== speakToken) return; try{ speechSynthesis.speak(u); }catch(e){ finish(); } }, 70);
+    setTimeout(() => {
+      if (token !== speakToken){ finish(); return; }
+      try{ speechSynthesis.speak(u); }catch(e){ finish(); }
+    }, 70);
   });
 }
 
@@ -757,6 +825,14 @@ function renderProfile(){
       w.hidden = false;
       w.textContent = 'Consejo: elige una voz que diga “Online” o “Natural” (suena más humana).';
     }
+  }
+
+  /* estado de la voz humana (IA) */
+  const ai = $('#voiceAI');
+  if (ai){
+    ai.textContent = humanVoiceReady()
+      ? '🔊 Voz humana (IA) activada: Loro suena natural.'
+      : '🤖 Voz del dispositivo. Conecta la IA (📞 Llamada → 🚀 Activar) para la voz humana.';
   }
 }
 const stat = (ico, val, label) => '<div class="stat"><b>' + val + '</b><span>' + ico + ' ' + label + '</span></div>';
