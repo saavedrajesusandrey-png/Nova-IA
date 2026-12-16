@@ -184,13 +184,41 @@ function initBeak(){
   /* si la foto falla, las capas nunca se muestran y queda el dibujo SVG */
 }
 
+/* Corta el texto en frases como lo hararía una persona: respeta los pares
+   ¿…? y ¡…! así nunca corta a la mitad una pregunta */
+function splitSpeech(t){
+  const out = [];
+  let buf = '', open = 0;
+  const push = () => { if (/[a-záéíóúñ]/i.test(buf)) out.push(buf); buf = ''; };
+  const skip = j => { while (j < t.length && /[\s»"'’)\]]/.test(t[j])) j++; return j; };
+  for (let i = 0; i < t.length; i++){
+    const ch = t[i];
+    buf += ch;
+    if (ch === '¿' || ch === '¡'){ open++; continue; }
+    if (ch === '?' || ch === '!'){
+      if (open > 0){
+        open--;
+        /* el cierre de ¿ ¡ solo termina frase si viene mayúscula o el final */
+        const j = skip(i + 1);
+        if (j >= t.length || /[A-ZÁÉÍÓÚÑ]/.test(t[j])) push();
+      } else push();
+      continue;
+    }
+    if ((ch === '.' || ch === '…') && open === 0){
+      const j = skip(i + 1);
+      if (j >= t.length || /[A-ZÁÉÍÓÚÑ]/.test(t[j])) push();
+    }
+  }
+  push();
+  return out;
+}
+
 /* Habla de forma natural: frase por frase, con pausas de conversación real
    (más aire tras una pregunta o un saludo) */
 async function speakNatural(text, opts){
   opts = opts || {};
-  const parts = String(text).match(/[^.!?…]+[.!?…]*\s*/g) || [text];
-  for (const p of parts){
-    const t = p.trim();
+  for (const part of splitSpeech(String(text))){
+    const t = part.trim();
     if (!t) continue;
     await speak(t, opts);
     await wait(/[?!…]/.test(t) ? 300 : 140);

@@ -15,7 +15,7 @@ Además tiene **llamada con IA**: tú preguntas y él te contesta, con **voz hum
 |---|---|
 | 🗣 **Repite** | Loro Loco dice una frase en inglés y tú la repites al micrófono. Te da puntaje y te corrige. |
 | 🔄 **Traduce** | Ves la frase en español y la dices en inglés. Si te atoras, toca la burbuja. |
-| 📞 **Llamada** | **Hablas y te responde de verdad** (IA). Toca 🎙 y pregúntale en inglés **o en español**: te contesta en tu idioma. |
+| 📞 **Llamada** | **Hablas y te responde de verdad** (IA). Toca 🎙 y pregúntale en inglés **o en español**: te contesta y te **explica en tu idioma**, y si dices una frase del curso te la enseña con su **traducción oficial**. Pídele «enséñame una frase». |
 | 📚 **Lecciones** | 16 temas × 10 frases (160 frases): saludos, restaurante, viajes, trabajo, transporte, tecnología… con tarjetas y mini-prueba. |
 | 🎮 **Juego** | Reto relámpago: 10 preguntas, 12 segundos, combo de puntos y récord. |
 | 🏆 **Perfil** | Nivel, XP, racha diaria, insignias y ajustes (voz y velocidad). |
@@ -48,8 +48,16 @@ Al entrar en **📞 Llamada** verás el cartel amarillo **🚀 Activar la IA gra
    Apple (solo la primera vez; Loro Loco no ve tu contraseña) y toca **Continue**.
 3. Listo: a partir de ahí **Loro Loco te responde de verdad**, en inglés sencillo,
    con la traducción al español debajo y correcciones si te equivocas.
-   **Si le hablas en español, te contesta en español** y te muestra la frase
-   en inglés para que la practiques; el micrófono se adapta solo a tu idioma.
+   **Si le hablas en español, te contesta y te explica en español**, y te
+   muestra la frase en inglés para que la practiques; el micrófono se adapta
+   solo a tu idioma.
+
+- **Traducciones de la fuente**: si dices una frase de las lecciones (aunque
+  esté dentro de una frase más larga), la traducción sale de `data.js`, la
+  fuente del curso — no la inventa la IA.
+- **«Enséñame una frase»**: el Loro elige una frase de tus lecciones sin
+  terminar, te la explica en español y luego la dice en inglés para que la
+  repitas en voz alta (así se practica la fluidez).
 
 - **¿No quieres crear cuenta?** La llamada sigue funcionando en **modo
   básico** con respuestas de respaldo, para que nunca se rompa.

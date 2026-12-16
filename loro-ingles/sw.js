@@ -1,5 +1,5 @@
 /* 🦜 Loro Loco — service worker: funciona sin internet */
-const CACHE = 'loro-v4';
+const CACHE = 'loro-v5';
 const ASSETS = [
   './',
   './index.html',

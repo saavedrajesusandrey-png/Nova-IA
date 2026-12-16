@@ -42,10 +42,11 @@ function openCall(){
   prepareAI();
 
   $('#callLog').innerHTML = '';
+  addMsg('sys', '💡 Háblale en español o inglés · pídele «enséñame una frase» o «cuéntame un chiste»');
   $('#callSub').hidden = true;
   $('#callType').hidden = true;
   $('#callTimer').textContent = '00:00';
-  $('#callHint').textContent = 'Toca 🎙 y pregúntale en inglés o en español';
+  $('#callHint').textContent = 'Toca 🎙 y háblale en español o inglés · pide «enséñame una frase»';
   $('#btnTalk').classList.remove('live');
   $('#faceParrot').hidden = Call.avatar !== 'loro';
   $('#facePerson').hidden = Call.avatar === 'loro';
@@ -177,7 +178,7 @@ async function assistantSay(reply, withTyping){
   const other  = lang === 'es' ? reply.en : reply.es;
   addMsg('ai', spoken, other ? (lang === 'es' ? 'En inglés: ' + other : other) : '');
   /* el historial crece aquí (incluye el saludo): así la IA sigue el hilo */
-  Call.history.push({ role:'assistant', content: spoken });
+  Call.history.push({ role:'assistant', content: (reply.teach && other) ? spoken + ' ' + other : spoken });
   trimHistory();
   if (reply.correction) showSub('Loro Loco corrige: <b>' + esc(reply.correction) + '</b>');
 
@@ -185,6 +186,14 @@ async function assistantSay(reply, withTyping){
   waveOn(true);
   $('#callAvatar').classList.add('speaking');
   await speakNatural(spoken, { lang });
+  /* frase de la fuente: primero la explicación en español y luego la frase
+     en inglés con voz natural, para que la escuches y la repitas */
+  if (Call.on && reply.teach && other && lang === 'es'){
+    await wait(420);
+    await speakNatural(other, { lang:'en' });
+    Call.srLang = 'en-US';
+    if (!reply.correction) showSub('🔁 Ahora repite tú: <b>' + esc(other) + '</b>');
+  }
   $('#callAvatar').classList.remove('speaking');
   waveOn(false);
 
@@ -240,7 +249,7 @@ function listen(){
       const t = (heard || '').trim();
       if (t){ userSaid(t); return; }
       setStatus('En espera');
-      $('#callHint').textContent = 'Toca 🎙 y pregúntale en inglés o en español';
+      $('#callHint').textContent = 'Toca 🎙 y háblale en español o inglés · pide «enséñame una frase»';
     };
     r.start();
   }catch(e){
@@ -290,20 +299,108 @@ async function userSaid(text){
 }
 
 /* ---------------- IA gratis (con respaldo local) ---------------- */
+
+/* ---------- la fuente de frases (data.js): traducciones oficiales ---------- */
+/* Busca en las160 frases del curso si el usuario dijo una (o la contiene
+   completa). Si coincide, la traducción sale de la fuente, no de la IA. */
+function bankFind(text){
+  const n = normalize(text);
+  if (n.length < 4) return null;
+  let best = null, bestSide = 'es', bestScore = 0;
+  for (const it of ALL){
+    for (const side of ['es','en']){
+      const p = normalize(it[side]);
+      if (p.length < 4) continue;
+      let score = 0;
+      if (n === p){
+        score = 1;
+      } else if (n.length > p.length && (' ' + n + ' ').includes(' ' + p + ' ')){
+        /* la frase completa está dentro de lo que dijo: es una buena frase */
+        score = .92 + Math.min(p.length, 60) / 1000;
+      } else if (!(p.length > n.length && (' ' + p + ' ').includes(' ' + n + ' '))){
+        /* parecida (errores leves). Si el usuario dijo menos que la frase
+           completa, no la damos por dicha: mejor contestarle como amigo */
+        score = similarity(n, p);
+      }
+      /* o trae pedazos de la frase: «quiero una mesa para dos» =
+         «Una mesa para dos, por favor» de la fuente */
+      if (score < .87 && p.split(' ').length >= 3){
+        const nw = new Set(n.split(' '));
+        let hitW = 0, hitBig = 0;
+        for (const w of p.split(' ')){
+          if (nw.has(w)){ hitW++; if (w.length >= 4) hitBig++; }
+        }
+        const cov = hitW / p.split(' ').length;
+        if (hitW >= 3 && cov >= .55 && hitBig >= 1) score = .9 + cov * .05;
+      }
+      if (score > bestScore){ bestScore = score; best = it; bestSide = side; }
+    }
+  }
+  return bestScore >= .87 ? { it: best, side: bestSide, score: bestScore } : null;
+}
+
+/* Respuesta de enseñanza: habla en el idioma del usuario, usa la frase de
+   la fuente y (si es español) la dice en inglés después para que la repitas */
+function teachReply(it, inEs){
+  if (inEs){
+    const lead = randomOf(['¡Muy bien!', '¡Exacto!', '¡Perfecto!', '¡Eso es!', '¡Genial!']);
+    return { es: lead + ' «' + it.es + '» en inglés se dice:',
+             en: it.en, lang: 'es', teach: true, correction: '' };
+  }
+  return { en: randomOf(['Nice! That is a great phrase.', 'Great! You said it well.', 'Good! Keep that one.']),
+           es: 'Significa: «' + it.es + '»', lang: 'en', teach: false, correction: '' };
+}
+
+/* "enséñame / practiquemos": elige una frase de las lecciones sin terminar */
+function teachRequest(text){
+  if (!/ens[eé]ñ|nueva frase|otra frase|dime una frase|practiquemos|practica con|teach me|new phrase|another phrase/i.test(text)) return null;
+  let pool = ALL.filter(it => {
+    const d = LESSONS.find(l => l.items.indexOf(it) >= 0);
+    return d && (S.lessons[d.id] || 0) < d.items.length;
+  });
+  if (!pool.length) pool = ALL;
+  const it = randomOf(pool);
+  return { es: 'Nueva frase para practicar: «' + it.es + '» en inglés se dice:',
+           en: it.en, lang: 'es', teach: true, correction: '' };
+}
+
+/* La IA puede traducir a su manera: si su texto coincide con una frase del
+   curso, mandamos la traducción oficial de la fuente */
+function bankSync(reply){
+  try{
+    const m = bankFind(reply.en) || bankFind(reply.es);
+    if (m){
+      if (m.side === 'en') reply.es = m.it.es;
+      else reply.en = m.it.en;
+    }
+  }catch(e){}
+  return reply;
+}
+
 async function getReply(text){
   const inEs = looksSpanish(text);
-  /* un chiste se cuenta al instante, con o sin IA conectada */
+  /* chistes al instante, en el idioma del usuario */
   const joke = jokeOf(text);
   if (joke) return joke;
+  /* "enséñame una frase": la fuente elige una de tus lecciones */
+  const ask = teachRequest(text);
+  if (ask) return ask;
+  /* si lo que dijo está en la fuente del curso, se enseña con su frase */
+  const item = bankFind(text);
+  let aiOn = false;
+  try{ aiOn = !!(window.puter && puter.auth && puter.auth.isSignedIn && puter.auth.isSignedIn()); }catch(e){}
+  const isQuestion = /[?¿]/.test(text);
+  if (item && !(aiOn && isQuestion)) return teachReply(item.it, inEs);
   try{
     const r = await aiFetch(text, inEs);
-    if (r && (r.en || r.es)) return r;
+    if (r && (r.en || r.es)) return bankSync(r);
   }catch(e){}
   if (!AI_WARNED){
     AI_WARNED = true;
     addMsg('sys', '📶 Sin IA conectada: respondo con mis respuestas de siempre. Toca 🚀 cuando quieras que piense de verdad.');
     if (!AI_OK) $('#btnAI').hidden = false;
   }
+  if (item) return teachReply(item.it, inEs);
   return localReply(text, inEs);
 }
 
@@ -313,13 +410,14 @@ function tutorPrompt(name){
     'Hablas como una persona de verdad: frases cortas (nivel A2-B1), máximo 2, con personalidad propia; ' +
     'nada de frases de manual, nada de sonar a robot. ' +
     'IDIOMA: responde SIEMPRE en el mismo idioma en que hable el usuario. ' +
-    'Si te escribe en español, contéstale en español (y ayúdalo con el inglés: traduce o corrige con amabilidad); ' +
-    'si te escribe en inglés, responde en inglés. ' +
+    'Si te escribe en español, TODO va en español: contesta en español, explica la gramática y las correcciones en español, ' +
+    'y pon la frase en inglés en la parte EN para que la practique. ' +
+    'Si te escribe en inglés, responde en inglés. ' +
     'SIGUE EL HILO: reacciona a lo que acaba de decir, recuerda lo que se habló antes en esta llamada, ' +
     'haz preguntas de seguimiento sobre su tema y nunca contestes con frases genéricas ajenas a lo que habla. ' +
     'Si te piden un chiste, cuenta uno corto y ameno. No uses emojis: la respuesta se lee en voz alta. ' +
     'Formato EXACTO, sin nada más:\n' +
-    'EN: <tu respuesta en inglés> | ES: <la misma respuesta en español> | CORRECCIÓN: <solo si el usuario se equivocó, la forma correcta>\n' +
+    'EN: <tu respuesta en inglés> | ES: <la misma respuesta en español> | CORRECCIÓN: <solo si el usuario se equivocó: la forma correcta y una explicación breve en español>\n' +
     'Ejemplo: EN: I am great, thanks! And you? | ES: ¡Estoy genial, gracias! ¿Y tú?';
 }
 function historyForPrompt(){
