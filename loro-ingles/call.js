@@ -1,5 +1,5 @@
 /* ============================================================
-   📞 LLAMADA CON LA IA — hablas y Loro te contesta de verdad
+   📞 LLAMADA CON LA IA — hablas y Loro Loco te contesta de verdad
    (usa el motor gratis de Pollinations; si no hay internet,
     contesta con las respuestas locales)
    ============================================================ */
@@ -24,7 +24,7 @@ function prepareAI(){
 }
 
 const GREETINGS = [
-  { en:"Hey! It's Loro. How are you today?",                       es:'¡Hola! Soy Loro. ¿Cómo estás hoy?' },
+  { en:"Hey! It's Loro Loco. How are you today?",                       es:'¡Hola! Soy Loro Loco. ¿Cómo estás hoy?' },
   { en:'Hi there! Ready to practice English? What did you do today?', es:'¡Hola! ¿Listo para practicar inglés? ¿Qué hiciste hoy?' },
   { en:"Welcome to your English call! Tell me something about your day.", es:'¡Bienvenida a tu llamada en inglés! Cuéntame algo de tu día.' },
   { en:"Hello, my friend! I am happy to hear you. How is your family?", es:'¡Hola, amigo! Me alegra escucharte. ¿Cómo está tu familia?' }
@@ -68,13 +68,25 @@ function cloneParrot(){
   const img = document.createElement('img');
   img.className = 'parrot parrot-photo';
   img.src = 'assets/loro-real.jpg';
-  img.alt = '🦜 Loro';
+  img.alt = '🦜 Loro Loco';
   img.onerror = () => {
     $('#faceParrot').innerHTML = '';
     const src = $('#parrotSvg');
     if (src){ const c = src.cloneNode(true); c.removeAttribute('id'); $('#faceParrot').appendChild(c); }
   };
-  $('#faceParrot').appendChild(img);
+  /* capas del pico animado: cavidad oscura + copia recortada del pico */
+  const cav = document.createElement('div');
+  cav.className = 'parrot parrot-cavity';
+  cav.setAttribute('aria-hidden', 'true');
+  const beak = document.createElement('img');
+  beak.className = 'parrot parrot-photo parrot-beak';
+  beak.src = 'assets/loro-real.jpg';
+  beak.alt = '';
+  beak.setAttribute('aria-hidden', 'true');
+  $('#faceParrot').append(img, cav, beak);
+  const show = () => showBeak(img, cav, beak);
+  if (img.complete && img.naturalWidth) show();
+  else img.addEventListener('load', show, { once:true });
 }
 function closeCall(){
   if (!Call.on) return;
@@ -156,7 +168,7 @@ async function assistantSay(reply, withTyping){
   /* el historial crece aquí (incluye el saludo): así la IA sigue el hilo */
   Call.history.push({ role:'assistant', content: reply.en });
   trimHistory();
-  if (reply.correction) showSub('Loro corrige: <b>' + esc(reply.correction) + '</b>');
+  if (reply.correction) showSub('Loro Loco corrige: <b>' + esc(reply.correction) + '</b>');
 
   setStatus('Hablando…');
   waveOn(true);
@@ -298,7 +310,7 @@ function historyForPrompt(){
 function trimHistory(){
   if (Call.history.length > 20) Call.history.splice(0, Call.history.length - 20);
 }
-function nameOf(){ return Call.avatar === 'person' ? 'Ana' : 'Loro'; }
+function nameOf(){ return Call.avatar === 'person' ? 'Ana' : 'Loro Loco'; }
 
 async function aiFetch(text){
   const signed = !!(window.puter && puter.auth && puter.auth.isSignedIn && puter.auth.isSignedIn());
@@ -399,7 +411,7 @@ $('#btnEndTop').addEventListener('click', closeCall);
 
 $('#btnTalk').addEventListener('click', () => {
   if (!Call.on) return;
-  if (Call.busy){ $('#callHint').textContent = 'Loro está hablando… esperá un segundo'; return; }
+  if (Call.busy){ $('#callHint').textContent = 'Loro Loco está hablando… esperá un segundo'; return; }
   if (Call.listening){
     stopListening();
     Call.muted = true;
@@ -417,7 +429,7 @@ $('#btnSwap').addEventListener('click', () => {
   $('#faceParrot').hidden = Call.avatar !== 'loro';
   $('#facePerson').hidden = Call.avatar === 'loro';
   $('#callName').innerHTML = Call.avatar === 'loro'
-    ? '🦜 Loro <small>tu profesor de inglés</small>'
+    ? '🦜 Loro Loco <small>tu profesor de inglés</small>'
     : '👩‍💼 Ana <small>profesora de IA</small>';
   sfx.pop();
 });
@@ -431,7 +443,7 @@ $('#callType').addEventListener('submit', e => {
   userSaid(v);
 });
 
-$('#callName').innerHTML = '🦜 Loro <small>tu profesor de inglés</small>';
+$('#callName').innerHTML = '🦜 Loro Loco <small>tu profesor de inglés</small>';
 
 /* ---------------- conectar la IA gratis (Puter) ---------------- */
 $('#btnAI').addEventListener('click', async () => {
@@ -468,7 +480,7 @@ $('#btnAI').addEventListener('click', async () => {
     try{ signed = !!(window.puter && puter.auth.isSignedIn()); }catch(e){}
     if (signed){
       clearInterval(iv); AI_OK = true; hideAiBanner();
-      toast('✅ IA conectada: Loro ahora te responde de verdad'); sfx.good();
+      toast('✅ IA conectada: Loro Loco ahora te responde de verdad'); sfx.good();
       setStatus('En espera');
     } else if (n >= 60){
       clearInterval(iv);

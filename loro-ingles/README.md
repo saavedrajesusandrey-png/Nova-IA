@@ -1,9 +1,9 @@
-# 🦜 Loro English — aprende inglés hablando con un loro
+# 🦜 Loro Loco — aprende inglés hablando con un loro
 
 Una **app para el celular** (PWA) que te enseña inglés de forma divertida:
-un **loro realista en pantalla** (foto generada con IA) que te habla en inglés,
-te escucha con el micrófono y **te corrige al instante**. Además tiene
-**llamada con IA**: tú preguntas y él te contesta, con **voz humana**.
+un **loro realista en pantalla** (foto generada con IA) que **mueve el pico
+cuando habla**, te escucha con el micrófono y **te corrige al instante**.
+Además tiene **llamada con IA**: tú preguntas y él te contesta, con **voz humana**.
 
 > Gratis, sin registro, sin anuncios. Solo necesitas internet para la llamada.
 
@@ -13,7 +13,7 @@ te escucha con el micrófono y **te corrige al instante**. Además tiene
 
 | Modo | Qué hace |
 |---|---|
-| 🗣 **Repite** | Loro dice una frase en inglés y tú la repites al micrófono. Te da puntaje y te corrige. |
+| 🗣 **Repite** | Loro Loco dice una frase en inglés y tú la repites al micrófono. Te da puntaje y te corrige. |
 | 🔄 **Traduce** | Ves la frase en español y la dices en inglés. Si te atoras, toca la burbuja. |
 | 📞 **Llamada** | **Hablas y te responde de verdad** (IA). Toca 🎙 y pregúntale en inglés. |
 | 📚 **Lecciones** | 10 temas × 10 frases (100 frases): saludos, restaurante, viajes, trabajo… con tarjetas y mini-prueba. |
@@ -45,8 +45,8 @@ Al entrar en **📞 Llamada** verás el cartel amarillo **🚀 Activar la IA gra
 
 1. Tócalo **una sola vez**.
 2. Se abre una ventana → crea tu **cuenta gratuita** con Google, Microsoft o
-   Apple (solo la primera vez; Loro no ve tu contraseña) y toca **Continue**.
-3. Listo: a partir de ahí **Loro te responde de verdad**, en inglés sencillo,
+   Apple (solo la primera vez; Loro Loco no ve tu contraseña) y toca **Continue**.
+3. Listo: a partir de ahí **Loro Loco te responde de verdad**, en inglés sencillo,
    con la traducción al español debajo y correcciones si te equivocas.
 
 - **¿No quieres crear cuenta?** La llamada sigue funcionando en **modo
@@ -58,17 +58,21 @@ Al entrar en **📞 Llamada** verás el cartel amarillo **🚀 Activar la IA gra
 
 ## 🔊 Que no suene robótico
 
-La app tiene **dos niveles de voz**:
+La app prueba **tres niveles de voz**, en este orden:
 
-1. **Voz humana (IA)** — al conectar la IA (ver arriba), Loro habla con voces
-   neuronales de alta calidad (AWS Polly *neural*): suena **natural, como una
-   persona**. Se activa sola y se guarda un mensaje `🔊 Voz humana activada`.
-2. **Voz del dispositivo** — si aún no conectas la IA, usa la voz del teléfono.
+1. **Voz humana (IA)** — al conectar la IA (ver arriba), Loro Loco habla con
+   voces neuronales de alta calidad (AWS Polly *neural*): suena **natural,
+   como una persona**. Se activa sola y se guarda un mensaje
+   `🔊 Voz humana activada`.
+2. **Voz natural de Google** — sin cuenta ni configuración, usa la voz neural
+   de Google Translate (`translate_tts`): suena **humana**, no robótica.
+   Aviso `🔊 Voz natural activada`.
+3. **Voz del dispositivo** — último recurso si falla lo anterior.
 
 Para afinar la voz del dispositivo, en **🏆 Perfil → Ajustes**:
 
-1. **Velocidad de Loro**: déjala en `0.9 – 1.0`.
-2. **Voz de Loro**: elige la voz que diga **“Online”**, **“Natural”** o
+1. **Velocidad de Loro Loco**: déjala en `0.9 – 1.0`.
+2. **Voz de Loro Loco**: elige la voz que diga **“Online”**, **“Natural”** o
    **“Enhanced”** — suena más humana.
 3. Si **no hay voces en inglés**: en Android ve a *Ajustes → Idioma y voz →
    Google → Texto a voz → Instalar voces → Inglés*. En iPhone ya vienen.

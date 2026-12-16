@@ -140,6 +140,22 @@ button{cursor:pointer;border:none;background:none}
 }
 .call-face .parrot-photo{position:static;aspect-ratio:auto;border-radius:50%;border:none;box-shadow:none}
 
+/* --- pico animado sobre la foto (clip-path + skewY en la bisagra) --- */
+.parrot-cavity{
+  display:none;position:absolute;z-index:2;
+  background:rgb(30,17,17);filter:none;pointer-events:none;
+}
+.parrot-photo.parrot-beak{display:none;z-index:3;box-shadow:none;pointer-events:none}
+.parrot-photo,.parrot-cavity{transform-box:border-box}
+.call-face{position:relative}
+.call-face .parrot-photo.parrot-beak{position:absolute;inset:0;aspect-ratio:auto}
+/* al hablar la foto no salta: el contenedor hace el vaivén y solo se abre el pico */
+.parrot-wrap:has(.parrot.talking.parrot-photo){animation:bob .5s ease-in-out infinite alternate}
+.parrot.talking.parrot-photo,
+.parrot.talking.parrot-cavity{animation:none}
+.parrot.talking.parrot-beak{animation:beaktalk .3s ease-in-out infinite}
+@keyframes beaktalk{0%,100%{transform:skewY(0deg)}50%{transform:skewY(24deg)}}
+
 /* animaciones del loro */
 .parrot .head{transform-box:fill-box;transform-origin:center bottom;animation:sway 4.5s ease-in-out infinite}
 .parrot .lid{transform-box:fill-box;transform-origin:center;animation:blink 5.5s infinite}

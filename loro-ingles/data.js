@@ -1,5 +1,5 @@
 /* ============================================================
-   🦜 Loro English — contenido didáctico
+   🦜 Loro Loco — contenido didáctico
    ============================================================ */
 
 const LESSONS = [
@@ -157,7 +157,7 @@ const LESSONS = [
 
 /* ---------- conversación libre con el loro ---------- */
 const CONVERSATION = [
-  {en:'Hello! I am Loro. What is your name?', es:'¡Hola! Soy Loro. ¿Cómo te llamas?',
+  {en:'Hello! I am Loro Loco. What is your name?', es:'¡Hola! Soy Loro Loco. ¿Cómo te llamas?',
    options:['My name is Ana.','I am twenty years old.','The food is good.'], ok:0,
    reply:'Nice to meet you, Ana! Where are you from?', replyEs:'¡Mucho gusto, Ana! ¿De dónde eres?'},
   {en:'Nice to meet you, Ana! Where are you from?', es:'¡Mucho gusto, Ana! ¿De dónde eres?',

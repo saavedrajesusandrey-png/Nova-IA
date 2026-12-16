@@ -3,16 +3,17 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="description" content="Loro: aprende inglés hablando con un loro parlanchín. Lecciones, juegos y conversación en el celular.">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Loro Loco: aprende inglés hablando con un loro parlanchín. Lecciones, juegos y conversación en el celular.">
 <meta name="theme-color" content="#0e1a14">
 <meta name="color-scheme" content="dark">
-<title>🦜 Loro · Aprende inglés hablando</title>
+<title>🦜 Loro Loco · Aprende inglés hablando</title>
 <link rel="icon" href="icons/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Loro">
+<meta name="apple-mobile-web-app-title" content="Loro Loco">
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -25,7 +26,7 @@
   <header class="topbar">
     <div class="brand">
       <span class="brand-logo">🦜</span>
-      <span class="brand-name">Loro <b>English</b></span>
+      <span class="brand-name">Loro <b>Loco</b></span>
     </div>
     <div class="topbar-spacer"></div>
     <div class="pill streak-pill" title="Racha de días">🔥 <b id="streakNum">0</b></div>
@@ -54,8 +55,12 @@
       <div class="parrot-wrap" id="parrotWrap">
         <!-- Loro realista (foto generada con IA). Si no carga, se ve el dibujo de abajo -->
         <img id="parrotPhoto" class="parrot parrot-photo" src="assets/loro-real.jpg"
-             alt="🦜 Loro, tu profesor de inglés" onerror="this.remove()">
-        <svg id="parrotSvg" class="parrot" viewBox="0 0 320 350" role="img" aria-label="Loro parlanchín">
+             alt="🦜 Loro Loco, tu profesor de inglés" onerror="this.remove()">
+        <!-- pico animado: cavidad oscura + copia de la foto recortada al pico -->
+        <div class="parrot parrot-cavity" id="parrotCavity" aria-hidden="true"></div>
+        <img id="parrotBeak" class="parrot parrot-photo parrot-beak" src="assets/loro-real.jpg"
+             alt="" aria-hidden="true">
+        <svg id="parrotSvg" class="parrot" viewBox="0 0 320 350" role="img" aria-label="Loro Loco parlanchín">
           <defs>
             <linearGradient id="gBody" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0" stop-color="#63e894"/><stop offset="1" stop-color="#12a35c"/>
@@ -139,7 +144,7 @@
           </g>
         </svg>
 
-        <div class="parrot-name" id="parrotName">Loro</div>
+        <div class="parrot-name" id="parrotName">Loro Loco</div>
       </div>
 
     </div>
@@ -157,11 +162,11 @@
       <button class="btn primary" id="btnCheck">Comprobar</button>
     </div>
 
-    <div class="listen-bar" id="listenBar" hidden><span class="dots"></span> Loro te escucha…</div>
+    <div class="listen-bar" id="listenBar" hidden><span class="dots"></span> Loro Loco te escucha…</div>
     <div class="transcript" id="transcript" hidden></div>
     <div class="feedback" id="feedback" hidden></div>
 
-    <div class="hint" id="talkHint">Toca 🎙 y <b>repite en inglés</b>. Loro te corrige al instante.</div>
+    <div class="hint" id="talkHint">Toca 🎙 y <b>repite en inglés</b>. Loro Loco te corrige al instante.</div>
   </main>
 
   <!-- ================= PANTALLA: LECCIONES ================= -->
@@ -178,7 +183,7 @@
       <p class="screen-sub">10 preguntas, 12 segundos cada una. ¡Encadena aciertos y multiplica tus puntos!</p>
       <div class="game-cards">
         <button class="game-card" data-game="translate">🇪🇸➡️🇬🇧<b>Traducción</b><small>Del español al inglés</small></button>
-        <button class="game-card" data-game="listen">🔊👂<b>Escucha</b><small>¿Qué dijo Loro?</small></button>
+        <button class="game-card" data-game="listen">🔊👂<b>Escucha</b><small>¿Qué dijo Loro Loco?</small></button>
         <button class="game-card" data-game="fill">🧩<b>Completa</b><small>Rellena el hueco</small></button>
       </div>
       <div class="best-box" id="bestBox">🏆 Mejor puntaje: <b>0</b></div>
@@ -227,11 +232,11 @@
     <h3 class="sec-title">⚙️ Ajustes</h3>
     <div class="settings">
       <label class="setting">
-        <span>Velocidad de Loro</span>
+        <span>Velocidad de Loro Loco</span>
         <input type="range" id="rateRange" min="0.6" max="1.2" step="0.05" value="0.95">
       </label>
       <label class="setting">
-        <span>Voz de Loro <small class="muted">(elige la más natural)</small></span>
+        <span>Voz de Loro Loco <small class="muted">(elige la más natural)</small></span>
         <div class="row">
           <select id="voiceSelect"></select>
           <button type="button" class="mini-btn" id="btnTestVoice">🔊</button>
@@ -310,7 +315,7 @@
 <div class="modal hidden" id="installModal" role="dialog" aria-modal="true">
   <div class="modal-card">
     <div class="modal-head">
-      <h2>📲 Instalar Loro en tu celular</h2>
+      <h2>📲 Instalar Loro Loco en tu celular</h2>
       <button class="icon-btn" id="btnCloseInstall" aria-label="Cerrar">✕</button>
     </div>
     <div class="modal-body">
@@ -334,7 +339,7 @@
         <h3>Computador · Chrome / Edge</h3>
         <ol class="help-list">
           <li>Mira el ícono <b>Instalar</b> en la barra de direcciones.</li>
-          <li>O menú <b>⋮</b> → <b>«Instalar Loro»</b>.</li>
+          <li>O menú <b>⋮</b> → <b>«Instalar Loro Loco»</b>.</li>
         </ol>
       </div>
       <div class="tips">
@@ -391,7 +396,7 @@
         </svg>
       </div>
     </div>
-    <div class="call-name" id="callName">🦜 Loro</div>
+    <div class="call-name" id="callName">🦜 Loro Loco</div>
     <div class="wave" id="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   </div>
 

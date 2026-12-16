@@ -1,5 +1,5 @@
 /* ============================================================
-   🦜 Loro English — lógica de la app
+   🦜 Loro Loco — lógica de la app
    ============================================================ */
 'use strict';
 
@@ -112,6 +112,78 @@ if ('speechSynthesis' in window){
 
 function parrotTalking(on){ $$('.parrot').forEach(p => p.classList.toggle('talking', !!on)); }
 
+/* ---------------- pico animado sobre la foto ----------------
+   La foto se pinta 3 veces: la base (completa), una capa de cavidad
+   oscura recortada al pico y una copia de la foto con el mismo recorte
+   que, al hablar, hace skewY(24°) alrededor de la bisagra y descubre la
+   cavidad. Las cajas se calculan en píxeles reales para que encaje en
+   cualquier pantalla y en la pantalla de llamada. */
+const BEAK_PTS = [
+  [447,293],[465,320],[478,346],[486,366],[490,382],[491,396],
+  [495,407],[490,416],
+  [484,414],[478,412],[472,413],[466,415],[460,417],[454,419],[449,420],
+  [440,420]
+];
+const BEAK_HINGE = [447, 293];
+
+function layoutBeak(base, cav, beak){
+  try{
+    if (!base || !base.isConnected || !cav || !beak || !base.naturalWidth) return;
+    if (!base.offsetWidth) return;
+    /* la cavidad y la copia ocupan exactamente la caja de la foto base */
+    const box = el => {
+      el.style.left = base.offsetLeft + 'px';
+      el.style.top  = base.offsetTop  + 'px';
+      el.style.width  = base.offsetWidth  + 'px';
+      el.style.height = base.offsetHeight + 'px';
+    };
+    box(cav); box(beak);
+    /* píxeles naturales de la foto → caja visible (object-fit:cover) */
+    const cs = getComputedStyle(base);
+    const bl = parseFloat(cs.borderLeftWidth)   || 0;
+    const bt = parseFloat(cs.borderTopWidth)    || 0;
+    const cw = base.offsetWidth  - bl - (parseFloat(cs.borderRightWidth)  || 0);
+    const ch = base.offsetHeight - bt - (parseFloat(cs.borderBottomWidth) || 0);
+    const s  = Math.max(cw / base.naturalWidth, ch / base.naturalHeight);
+    const ox = (cw - base.naturalWidth  * s) / 2;
+    const oy = (ch - base.naturalHeight * s) / 2;
+    const mx = x => bl + ox + x * s;
+    const my = y => bt + oy + y * s;
+    /* la cavidad va un 1,5% más pequeña: al cerrar la boca la costura queda cubierta */
+    let cx = 0, cy = 0;
+    for (const p of BEAK_PTS){ cx += p[0]; cy += p[1]; }
+    cx /= BEAK_PTS.length; cy /= BEAK_PTS.length;
+    const K = .985;
+    const ptsC = [], ptsB = [];
+    for (const p of BEAK_PTS){
+      ptsB.push(mx(p[0]).toFixed(1) + 'px ' + my(p[1]).toFixed(1) + 'px');
+      const qx = cx + (p[0] - cx) * K, qy = cy + (p[1] - cy) * K;
+      ptsC.push(mx(qx).toFixed(1) + 'px ' + my(qy).toFixed(1) + 'px');
+    }
+    cav.style.clipPath  = 'polygon(' + ptsC.join(',') + ')';
+    beak.style.clipPath = 'polygon(' + ptsB.join(',') + ')';
+    beak.style.transformOrigin =
+      mx(BEAK_HINGE[0]).toFixed(1) + 'px ' + my(BEAK_HINGE[1]).toFixed(1) + 'px';
+  }catch(e){}
+}
+
+function showBeak(base, cav, beak){
+  if (!base.naturalWidth) return;
+  cav.style.display = 'block';
+  beak.style.display = 'block';
+  layoutBeak(base, cav, beak);
+  if (window.ResizeObserver) new ResizeObserver(() => layoutBeak(base, cav, beak)).observe(base);
+  else window.addEventListener('resize', () => layoutBeak(base, cav, beak));
+}
+
+function initBeak(){
+  const base = $('#parrotPhoto'), cav = $('#parrotCavity'), beak = $('#parrotBeak');
+  if (!base || !cav || !beak) return;
+  if (base.complete && base.naturalWidth) showBeak(base, cav, beak);
+  else base.addEventListener('load', () => showBeak(base, cav, beak), { once:true });
+  /* si la foto falla, las capas nunca se muestran y queda el dibujo SVG */
+}
+
 /* Habla de forma natural: frase por frase, con pausas cortas */
 async function speakNatural(text){
   const parts = String(text).match(/[^.!?…]+[.!?…]*\s*/g) || [text];
@@ -130,14 +202,58 @@ function speak(text, opts = {}){
   parrotTalking(true);
   const finish = () => { if (token === speakToken) parrotTalking(false); };
   /* 1) voz humana (IA Puter) si la cuenta está conectada
-     2) si no, voz del dispositivo */
+     2) voz natural de Google (sin cuenta)
+     3) voz del dispositivo (último recurso) */
   return humanSpeak(text, opts.lang, token)
     .then(human => {
       if (token !== speakToken) return;
       if (human){ finish(); return; }
-      return localSpeak(text, opts, token).then(finish);
+      return webSpeak(text, opts.lang, token).then(ok => {
+        if (token !== speakToken) return;
+        if (ok){ finish(); return; }
+        return localSpeak(text, opts, token).then(finish);
+      });
     })
     .catch(() => finish());
+}
+
+/* ---------------- voz natural por la nube (Google TTS, sin cuenta) ----------------
+   translate_tts devuelve audio solo si la petición NO lleva cabecera Referer
+   (por eso la página declara <meta name="referrer" content="no-referrer">).
+   Se reproduce con <audio>: no necesita CORS ni cuenta. */
+let webVoiceSeen = false;
+function webSpeak(text, lang, token){
+  return new Promise(resolve => {
+    if (token !== speakToken){ resolve(false); return; }
+    const a = new Audio();
+    let done = false, started = false;
+    const fin = ok => {
+      if (done) return;
+      done = true;
+      clearTimeout(tLoad); clearTimeout(tHard);
+      if (curAudio === a) curAudio = null;
+      resolve(!!ok);
+    };
+    /* si en6 s no arranca, se rinde y va la voz del dispositivo */
+    const tLoad = setTimeout(() => { if (!started) fin(false); }, 6000);
+    /* tope absoluto: corta por si la red se queda sin hablar */
+    const tHard = setTimeout(() => { if (started){ try{ a.pause(); }catch(e){} fin(true); } },
+                             Math.max(12000, text.length * 450));
+    a.addEventListener('playing', () => { started = true; });
+    a.addEventListener('ended', () => fin(true));
+    a.addEventListener('error', () => fin(false));
+    try{ speechSynthesis.cancel(); }catch(e){}
+    if (curAudio && curAudio !== a){ try{ curAudio.pause(); }catch(e){} }
+    curAudio = a;
+    a.src = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=' +
+            (lang === 'es' ? 'es' : 'en') + '&q=' + encodeURIComponent(text);
+    a.play().then(() => {
+      if (!webVoiceSeen){
+        webVoiceSeen = true;
+        toast('🔊 Voz natural activada: Loro Loco ya no suena robótico');
+      }
+    }).catch(() => fin(false));
+  });
 }
 
 /* ---------------- voz humana por IA (Puter txt2speech) ---------------- */
@@ -166,7 +282,11 @@ async function humanSpeak(text, lang, token){
       : { provider:'aws-polly', engine:'neural', voice:'Matthew', language:'en-US' };
     let audio = ttsCache.get(text);
     if (!audio){
-      audio = await puter.ai.txt2speech(text, opts);
+      /* tope de6 s: si Puter no responde, seguimos con la voz natural */
+      audio = await Promise.race([
+        puter.ai.txt2speech(text, opts),
+        new Promise(r => setTimeout(() => r(null), 6000))
+      ]);
       if (!audio || typeof audio.play !== 'function') return false;
       ttsCache.set(text, audio);
     }
@@ -178,7 +298,7 @@ async function humanSpeak(text, lang, token){
     await audio.play();
     if (!humanVoiceSeen){
       humanVoiceSeen = true;
-      toast('🔊 Voz humana activada: Loro ya no suena robótico');
+      toast('🔊 Voz humana activada: Loro Loco ya no suena robótico');
     }
     /* espera a que termine de hablar (con tope de seguridad) */
     await new Promise(res => {
@@ -339,7 +459,7 @@ function setMode(m, silent){
   $('#transcript').hidden = true;
   $('#bubble').hidden = false;
   $('#talkHint').innerHTML = mode === 'repeat'
-    ? 'Toca 🎙 y <b>repite la frase</b> en inglés. Loro te corrige al instante.'
+    ? 'Toca 🎙 y <b>repite la frase</b> en inglés. Loro Loco te corrige al instante.'
     : 'Toca 🎙 y <b>dilo en inglés</b>. Toca la burbuja si necesitas ayuda.';
   nextItem(!!silent);
 }
@@ -421,7 +541,7 @@ function grade(heard, target, item){
   } else if (s >= .6){
     fb.className = 'feedback mid';
     fb.innerHTML = '<span class="score">👍 ' + Math.round(s*100) + '%</span>¡Casi! Está muy bien.' +
-      '<span class="fix">Loro dice: «' + esc(target) + '»</span>';
+      '<span class="fix">Loro Loco dice: «' + esc(target) + '»</span>';
     sfx.coin(); addXp(5, true);
     speak(target, { slow:true });
   } else {
@@ -670,7 +790,7 @@ function buildGame(type){
     if (type === 'translate'){
       qs.push({ text:'¿Cómo se dice en inglés?', main: it.es, correct: it.en, opts: makeOptions(it.en, ALL.map(x => x.en)) });
     } else if (type === 'listen'){
-      qs.push({ text:'🔊 ¿Qué dijo Loro?', speak: it.en, correct: it.es, opts: makeOptions(it.es, ALL.map(x => x.es)) });
+      qs.push({ text:'🔊 ¿Qué dijo Loro Loco?', speak: it.en, correct: it.es, opts: makeOptions(it.es, ALL.map(x => x.es)) });
     } else {
       const words = it.en.split(' ');
       const wi = words.map((w, k) => [w, k]).filter(([w]) => w.length > 3 && !/^(the|and|your|with|that|this)$/i.test(w));
@@ -831,7 +951,7 @@ function renderProfile(){
   const ai = $('#voiceAI');
   if (ai){
     ai.textContent = humanVoiceReady()
-      ? '🔊 Voz humana (IA) activada: Loro suena natural.'
+      ? '🔊 Voz humana (IA) activada: Loro Loco suena natural.'
       : '🤖 Voz del dispositivo. Conecta la IA (📞 Llamada → 🚀 Activar) para la voz humana.';
   }
 }
@@ -845,7 +965,7 @@ $('#voiceSelect').addEventListener('change', e => {
   enVoice = allVoices.find(v => v.voiceURI === S.voiceURI) || enVoice;
   speak('Hello! This is my new voice. Do you like it?');
 });
-$('#btnTestVoice').addEventListener('click', () => speak('Hi! I am Loro. Let\'s practice English together.'));
+$('#btnTestVoice').addEventListener('click', () => speak('Hi! I am Loro Loco. Let\'s practice English together.'));
 $('#soundToggle').checked = S.sound;
 $('#soundToggle').addEventListener('change', e => { S.sound = e.target.checked; save(); if (S.sound) sfx.coin(); });
 $('#btnReset').addEventListener('click', () => {
@@ -901,13 +1021,14 @@ checkStreak();
 renderHud();
 renderLessons();
 renderProfile();
+initBeak();
 nextItem(true);
 $('#bestBox').innerHTML = '🏆 Mejor puntaje: <b>' + S.best + '</b>';
 
 if (!S.seen){
   S.seen = true; save();
   setTimeout(() => {
-    toast('🦜 ¡Hola! Soy Loro. Toca 🎙 y habla en inglés: yo te corrijo.');
+    toast('🦜 ¡Hola! Soy Loro Loco. Toca 🎙 y habla en inglés: yo te corrijo.');
     setTimeout(() => toast('Elige 📚 Lecciones para empezar con frases fáciles.'), 3400);
   }, 600);
 }
