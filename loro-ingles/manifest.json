@@ -1,7 +1,7 @@
 {
   "name": "Loro Loco · Aprende inglés hablando",
   "short_name": "Loro Loco",
-  "description": "Aprende inglés con un loro parlanchín: lecciones, juegos, conversación y corrección de pronunciación en el celular.",
+  "description": "Aprende inglés con un loro parlanchín que te responde en español o inglés: lecciones, juegos, llamadas de conversación y corrección de pronunciación en el celular.",
   "lang": "es",
   "start_url": "./index.html",
   "scope": "./",

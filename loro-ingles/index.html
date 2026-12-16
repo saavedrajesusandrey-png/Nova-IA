@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="Loro Loco: aprende inglés hablando con un loro parlanchín. Lecciones, juegos y conversación en el celular.">
+<meta name="description" content="Loro Loco: aprende inglés hablando con un loro parlanchín que te responde en inglés o en español. Lecciones, juegos y llamadas de conversación.">
 <meta name="theme-color" content="#0e1a14">
 <meta name="color-scheme" content="dark">
 <title>🦜 Loro Loco · Aprende inglés hablando</title>
@@ -172,7 +172,7 @@
   <!-- ================= PANTALLA: LECCIONES ================= -->
   <main class="screen" id="screen-lecciones">
     <h2 class="screen-title">📚 Lecciones</h2>
-    <p class="screen-sub">Elige un tema, memoriza las tarjetas y demuestra lo aprendido.</p>
+    <p class="screen-sub" id="lessonsSub">Elige un tema, memoriza las tarjetas y demuestra lo aprendido.</p>
     <div class="lesson-list" id="lessonList"></div>
   </main>
 
@@ -359,7 +359,7 @@
 </div>
 
 <!-- ================= PANTALLA DE LLAMADA ================= -->
-<div class="call hidden" id="callScreen" role="dialog" aria-label="Llamada en inglés">
+<div class="call hidden" id="callScreen" role="dialog" aria-label="Llamada de conversación">
   <div class="call-top">
     <div class="call-status"><span class="live-dot" id="callDot"></span><span id="callStatus">Llamando…</span></div>
     <div class="call-timer" id="callTimer">00:00</div>
@@ -407,7 +407,7 @@
   <div class="call-sub" id="callSub" hidden></div>
 
   <form class="call-type" id="callType" hidden>
-    <input type="text" id="callInput" placeholder="Escribe en inglés…" autocomplete="off" autocapitalize="none" spellcheck="false">
+    <input type="text" id="callInput" placeholder="Escribe en inglés o en español…" autocomplete="off" autocapitalize="none" spellcheck="false">
     <button type="submit" class="btn primary">➤</button>
   </form>
 
@@ -416,7 +416,7 @@
     <button class="cc end" id="btnEnd"><span class="cc-ico">📵</span><span class="cc-lb">Colgar</span></button>
     <button class="cc" id="btnSwap"><span class="cc-ico">🔁</span><span class="cc-lb">Cambiar</span></button>
   </div>
-  <div class="call-hint" id="callHint">Toca 🎙 y pregúntale en inglés</div>
+  <div class="call-hint" id="callHint">Toca 🎙 y pregúntale en inglés o en español</div>
 </div>
 
 <canvas id="confetti"></canvas>

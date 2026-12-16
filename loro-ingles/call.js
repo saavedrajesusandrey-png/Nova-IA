@@ -10,7 +10,10 @@
 const Call = {
   on:false, muted:false, listening:false, busy:false,
   turns:0, xp:0, t0:0, tick:0, rec:null,
-  avatar:'loro', history:[], ready:false
+  avatar:'loro', history:[], ready:false,
+  /* idioma del reconocimiento de voz: empieza según el dispositivo
+     y se adapta a lo que hable el usuario (español o inglés) */
+  srLang: (/^es/i.test((navigator && navigator.language) || '') ? 'es-ES' : 'en-US')
 };
 
 let AI_OK = false, AI_WARNED = false;
@@ -26,8 +29,9 @@ function prepareAI(){
 const GREETINGS = [
   { en:"Hey! It's Loro Loco. How are you today?",                       es:'¡Hola! Soy Loro Loco. ¿Cómo estás hoy?' },
   { en:'Hi there! Ready to practice English? What did you do today?', es:'¡Hola! ¿Listo para practicar inglés? ¿Qué hiciste hoy?' },
-  { en:"Welcome to your English call! Tell me something about your day.", es:'¡Bienvenida a tu llamada en inglés! Cuéntame algo de tu día.' },
-  { en:"Hello, my friend! I am happy to hear you. How is your family?", es:'¡Hola, amigo! Me alegra escucharte. ¿Cómo está tu familia?' }
+  { en:"Welcome to your English call! Tell me something about your day.", es:'¡Qué bueno que estás aquí! Cuéntame algo de tu día.' },
+  { en:"Hello, my friend! I am happy to hear you. How is your family?", es:'¡Hola, amigo! Me alegra escucharte. ¿Cómo está tu familia?' },
+  { en:"Long time no see! What have you been up to?", es:'¡Cuánto tiempo! ¿En qué has andado últimamente?' }
 ];
 
 /* ---------------- abrir / cerrar ---------------- */
@@ -41,7 +45,7 @@ function openCall(){
   $('#callSub').hidden = true;
   $('#callType').hidden = true;
   $('#callTimer').textContent = '00:00';
-  $('#callHint').textContent = 'Toca 🎙 y pregúntale en inglés';
+  $('#callHint').textContent = 'Toca 🎙 y pregúntale en inglés o en español';
   $('#btnTalk').classList.remove('live');
   $('#faceParrot').hidden = Call.avatar !== 'loro';
   $('#facePerson').hidden = Call.avatar === 'loro';
@@ -164,16 +168,23 @@ async function assistantSay(reply, withTyping){
     typing(false);
     if (!Call.on){ Call.busy = false; return; }
   }
-  addMsg('ai', reply.en, reply.es);
+  /* el Loro contesta en el idioma del usuario: si hablaste en español,
+     habla en español y muestra la frase en inglés para practicar */
+  let lang = reply.lang === 'es' ? 'es' : 'en';
+  if (lang === 'es' && !reply.es && reply.en) lang = 'en';
+  if (lang === 'en' && !reply.en && reply.es) lang = 'es';
+  const spoken = lang === 'es' ? reply.es : reply.en;
+  const other  = lang === 'es' ? reply.en : reply.es;
+  addMsg('ai', spoken, other ? (lang === 'es' ? 'En inglés: ' + other : other) : '');
   /* el historial crece aquí (incluye el saludo): así la IA sigue el hilo */
-  Call.history.push({ role:'assistant', content: reply.en });
+  Call.history.push({ role:'assistant', content: spoken });
   trimHistory();
   if (reply.correction) showSub('Loro Loco corrige: <b>' + esc(reply.correction) + '</b>');
 
   setStatus('Hablando…');
   waveOn(true);
   $('#callAvatar').classList.add('speaking');
-  await speakNatural(reply.en);
+  await speakNatural(spoken, { lang });
   $('#callAvatar').classList.remove('speaking');
   waveOn(false);
 
@@ -189,7 +200,7 @@ function listen(){
   if (!SR){ $('#callType').hidden = false; setStatus('Escribe tu respuesta'); $('#callInput').focus(); return; }
   try{
     const r = new SR();
-    r.lang = 'en-US';
+    r.lang = Call.srLang || 'en-US';
     r.interimResults = true;
     r.maxAlternatives = 3;
     r.continuous = false;
@@ -201,7 +212,7 @@ function listen(){
       setStatus('Te escucho…');
       waveOn(true);
       $('#btnTalk').classList.add('live');
-      $('#callHint').textContent = 'Habla en inglés…';
+      $('#callHint').textContent = 'Habla en inglés o en español…';
     };
     r.onresult = e => {
       let t = '';
@@ -229,7 +240,7 @@ function listen(){
       const t = (heard || '').trim();
       if (t){ userSaid(t); return; }
       setStatus('En espera');
-      $('#callHint').textContent = 'Toca 🎙 y pregúntale en inglés';
+      $('#callHint').textContent = 'Toca 🎙 y pregúntale en inglés o en español';
     };
     r.start();
   }catch(e){
@@ -250,6 +261,8 @@ async function userSaid(text){
   if (!Call.on) return;
   /* el mensaje se muestra YA, aunque el Loro siga hablando */
   addMsg('me', text, '');
+  /* el micrófono se adapta al idioma del usuario para la próxima vez */
+  Call.srLang = looksSpanish(text) ? 'es-ES' : 'en-US';
   showSub('');
   $('#callType').hidden = true;
   $('#callInput').value = '';
@@ -278,29 +291,36 @@ async function userSaid(text){
 
 /* ---------------- IA gratis (con respaldo local) ---------------- */
 async function getReply(text){
+  const inEs = looksSpanish(text);
+  /* un chiste se cuenta al instante, con o sin IA conectada */
+  const joke = jokeOf(text);
+  if (joke) return joke;
   try{
-    const r = await aiFetch(text);
-    if (r && r.en) return r;
+    const r = await aiFetch(text, inEs);
+    if (r && (r.en || r.es)) return r;
   }catch(e){}
   if (!AI_WARNED){
     AI_WARNED = true;
-    addMsg('sys', '📶 IA sin conectar: uso respuestas de respaldo. Toca 🚀 para activar la IA gratis.');
+    addMsg('sys', '📶 Sin IA conectada: respondo con mis respuestas de siempre. Toca 🚀 cuando quieras que piense de verdad.');
     if (!AI_OK) $('#btnAI').hidden = false;
   }
-  return localReply(text);
+  return localReply(text, inEs);
 }
 
 /* ---------------- conectores de IA ---------------- */
 function tutorPrompt(name){
-  return 'Eres ' + name + ', una IA cálida y divertida que da clase de inglés por teléfono. ' +
-    'Responde SOLO en inglés sencillo y natural (nivel A2-B1), máximo 2 frases, con personalidad. ' +
-    'SIGUE EL HILO DE LA CONVERSACIÓN: reacciona a lo que el usuario acaba de decir, ' +
-    'recuerda lo que se habló antes en esta llamada, haz preguntas de seguimiento sobre su tema ' +
-    'y nunca contestes con frases genéricas ajenas a lo que está hablando. ' +
-    'Si el usuario escribe en español o comete un error, ayúdalo con amabilidad. ' +
-    'Formato EXACTO de respuesta, sin nada más: TU RESPUESTA EN INGLÉS | traducción al español' +
-    ' ( | corrección: versión correcta solo si el usuario se equivocó). ' +
-    'Ejemplo: I am great, thanks! And you? | ¡Estoy genial, gracias! ¿Y tú?';
+  return 'Eres ' + name + ', un profesor de inglés cálido, divertido y muy natural que da clase por teléfono. ' +
+    'Hablas como una persona de verdad: frases cortas (nivel A2-B1), máximo 2, con personalidad propia; ' +
+    'nada de frases de manual, nada de sonar a robot. ' +
+    'IDIOMA: responde SIEMPRE en el mismo idioma en que hable el usuario. ' +
+    'Si te escribe en español, contéstale en español (y ayúdalo con el inglés: traduce o corrige con amabilidad); ' +
+    'si te escribe en inglés, responde en inglés. ' +
+    'SIGUE EL HILO: reacciona a lo que acaba de decir, recuerda lo que se habló antes en esta llamada, ' +
+    'haz preguntas de seguimiento sobre su tema y nunca contestes con frases genéricas ajenas a lo que habla. ' +
+    'Si te piden un chiste, cuenta uno corto y ameno. No uses emojis: la respuesta se lee en voz alta. ' +
+    'Formato EXACTO, sin nada más:\n' +
+    'EN: <tu respuesta en inglés> | ES: <la misma respuesta en español> | CORRECCIÓN: <solo si el usuario se equivocó, la forma correcta>\n' +
+    'Ejemplo: EN: I am great, thanks! And you? | ES: ¡Estoy genial, gracias! ¿Y tú?';
 }
 function historyForPrompt(){
   if (!Call.history.length) return '';
@@ -312,10 +332,10 @@ function trimHistory(){
 }
 function nameOf(){ return Call.avatar === 'person' ? 'Ana' : 'Loro Loco'; }
 
-async function aiFetch(text){
+async function aiFetch(text, inEs){
   const signed = !!(window.puter && puter.auth && puter.auth.isSignedIn && puter.auth.isSignedIn());
   if (signed){
-    try{ const r = await puterFetch(text); if (r && r.en) return r; }catch(e){}
+    try{ const r = await puterFetch(text, inEs); if (r && (r.en || r.es)) return r; }catch(e){}
   }
   /* Pollinations texto está bloqueado (403) y solo retrasaba la respuesta:
      si no hay IA conectada, respondemos al instante con localReply(). */
@@ -335,7 +355,7 @@ function loadPuter(){
     document.head.appendChild(s);
   });
 }
-async function puterFetch(text){
+async function puterFetch(text, inEs){
   const ready = await loadPuter();
   if (!ready || !window.puter) return null;
   if (!puter.auth.isSignedIn()) return null;
@@ -365,7 +385,7 @@ async function puterFetch(text){
   ]);
   if (!winner) return null;
   AI_OK = true; hideAiBanner();
-  return parseReply(winner);
+  return parseReply(winner, inEs);
 }
 
 /* --- 2) Pollinations (gratis sin clave; a veces bloqueado) --- */
@@ -376,33 +396,87 @@ async function pollinationsFetch(text){
   return null;
 }
 
+/* Detecta si un texto está en español (acentos, ñ o palabras típicas).
+   Aciertos cortos y comunes bastan; las palabras genéricas solas no cuentan
+   para no confundir inglés con español por casualidad. */
+const ES_SHORT = new Set((
+  'hola adios buenos buenas dias tardes noches gracias estoy estas estan eres soy ' +
+  'tengo tiene quiero quieres necesito necesitas puedo puedes puede llamo llamas llamar ' +
+  'gusta gustaria chiste broma aprender ingles frase frases hablas hablar dices dice decir ' +
+  'significa donde quien cuando hora hoy manana despues antes tambien siempre nunca ahora ' +
+  'mejor peor feliz cansado cansada triste aburrido bien mal muy pero para como esta del ' +
+  'porque ayuda dificil entiendo entiendes practicar hacer haces sabes estamos vamos ' +
+  'tenemos cuenta dime que'
+).split(' '));
 function looksSpanish(s){
-  return /[ñáéíóú¿¡]/i.test(s) || /\b(hola|gracias|cómo|estoy|estás|estoy|quiero|tengo|para|pero|una|del)\b/i.test(s);
+  s = String(s || '');
+  if (/[ñ¿¡]/.test(s) || /[áéíóúü]/i.test(s)) return true;   // acento o ñ: español seguro
+  const words = s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[a-z]+/g) || [];
+  let hit = 0;
+  for (const w of words) if (ES_SHORT.has(w)) hit++;
+  if (!hit) return false;
+  if (words.includes('por') && words.includes('favor')) return true;
+  return hit >= 2 || words.length <= 6;
 }
-function parseReply(txt){
+
+/* Respuesta de la IA: formato etiquetado EN: … | ES: … | CORRECCIÓN: …
+   Si el modelo no hace caso, se deduce el idioma de cada parte. */
+function parseReply(txt, inEs){
   let t = String(txt).trim().replace(/^["'`]+|["'`]+$/g, '').replace(/\*\*/g, '');
   t = t.replace(/\s*\n\s*/g, ' | ').replace(/\s*\|\s*\|\s*/g, ' | ');
-  const parts = t.split(/\s*\|\s*/).map(p => p.trim()).filter(Boolean);
-  let en = parts[0] || t;
-  let es = parts[1] || '';
-  let cor = parts[2] || '';
+  const grab = lab => {
+    const m = t.match(new RegExp('(?:^|\\|)\\s*(?:' + lab + ')\\s*:\\s*([^|]+)', 'i'));
+    return m ? m[1].trim() : '';
+  };
+  let en = grab('EN'), es = grab('ES'), cor = grab('CORRECCI[OÓ]N|CORRECT');
 
-  if (parts.length > 1 && looksSpanish(en) && !looksSpanish(es)){ const a = en; en = es; es = a; }
+  if (!en && !es){
+    /* sin etiquetas: clasificamos cada trozo por su idioma */
+    const parts = t.split(/\s*\|\s*/).map(p => p.trim()).filter(Boolean);
+    en = ''; es = ''; cor = '';
+    for (const c of (parts.length ? parts : [t])){
+      if (/^(correcci[oó]n|correct|corregido)\s*:/i.test(c)){
+        if (!cor) cor = c.replace(/^(correcci[oó]n|correct|corregido)\s*:\s*/i, '').trim();
+        continue;
+      }
+      const sp = looksSpanish(c);
+      if (sp){ if (!es) es = c; else if (!en) en = c; }
+      else { if (!en) en = c; else if (!es) es = c; }
+    }
+    if (en && es && looksSpanish(en) && !looksSpanish(es)){ const sw = en; en = es; es = sw; }
+  }
+
   en = en.replace(/^(english|en)\s*:\s*/i, '').trim();
   es = es.replace(/^(español|es|spanish)\s*:\s*/i, '').trim();
   cor = cor.replace(/^(correcci[oó]n|correct|corregido)\s*:\s*/i, '').trim();
   if (cor && looksSpanish(cor) && !/[a-z]{4,}/i.test(cor)) cor = '';
-  return { en, es, correction: cor };
+  /* un solo idioma devuelto: lo dejamos en su campo natural */
+  if (!es && en && looksSpanish(en)){ es = en; en = ''; }
+  if (!en && es && !looksSpanish(es)){ en = es; es = ''; }
+  return { en, es, correction: cor, lang: inEs ? 'es' : 'en' };
+}
+
+/* chistes: se cuentan al instante, en el idioma del usuario */
+function jokeOf(text){
+  if (!/chiste|broma|graci[ae]|joke|funny|hazme re[ií]r/i.test(text)) return null;
+  const j = randomOf(JOKES);
+  return { en:j.en, es:j.es, correction:'', lang: looksSpanish(text) ? 'es' : 'en' };
 }
 
 /* respaldo sin internet: respuestas locales con personalidad */
-function localReply(text){
+function localReply(text, inEs){
+  if (inEs){
+    const hit = FREE_REPLIES_ES.find(r => r.test.test(text)) || FREE_REPLIES.find(r => r.test.test(text));
+    if (hit) return { en:hit.say, es:hit.es, correction:'', lang:'es' };
+    const fb = randomOf(FREE_FALLBACKS_ES);
+    return { en:fb.say, es:fb.es, correction:'', lang:'es' };
+  }
   const hit = FREE_REPLIES.find(r => r.test.test(text));
-  if (hit) return { en:hit.say, es:hit.es, correction:'' };
-  if (/\?$/.test(text.trim())) return { en:'Good question! Tell me a little more, please.', es:'¡Buena pregunta! Cuéntame un poco más, por favor.', correction:'' };
-  if (randomOf([true, false])) return { en:'I see! Keep going, your English is getting better.', es:'¡Ya veo! Sigue así, tu inglés está mejorando.', correction:'' };
-  if (randomOf([true, false])) return { en:'Nice! Now say a longer sentence with two ideas.', es:'¡Bien! Ahora di una frase más larga con dos ideas.', correction:'' };
-  return { en:'Hmm, interesting! Can you say that again in another way?', es:'¡Interesante! ¿Puedes decirlo de otra manera?', correction:'' };
+  if (hit) return { en:hit.say, es:hit.es, correction:'', lang:'en' };
+  if (/\?$/.test(text.trim())) return { en:'Good question! Tell me a little more, please.', es:'¡Buena pregunta! Cuéntame un poco más, por favor.', correction:'', lang:'en' };
+  if (randomOf([true, false])) return { en:'I see! Keep going, your English is getting better.', es:'¡Ya veo! Sigue así, tu inglés está mejorando.', correction:'', lang:'en' };
+  if (randomOf([true, false])) return { en:'Nice! Now say a longer sentence with two ideas.', es:'¡Bien! Ahora di una frase más larga con dos ideas.', correction:'', lang:'en' };
+  return { en:'Hmm, interesting! Can you say that again in another way?', es:'¡Interesante! ¿Puedes decirlo de otra manera?', correction:'', lang:'en' };
 }
 
 /* ---------------- controles ---------------- */

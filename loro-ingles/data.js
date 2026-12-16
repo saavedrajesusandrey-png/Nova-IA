@@ -152,6 +152,96 @@ const LESSONS = [
       {es:'La semana pasada', en:'Last week'},
       {es:'Mañana por la mañana', en:'Tomorrow morning'}
     ]
+  },
+  {
+    id:'transporte', icon:'🚗', title:'Transporte y direcciones', sub:'Moverte por la ciudad',
+    items:[
+      {es:'¿A qué hora sale el autobús?', en:'What time does the bus leave?'},
+      {es:'Tengo que tomar el metro', en:'I have to take the subway'},
+      {es:'¿Dónde está el baño?', en:'Where is the bathroom?'},
+      {es:'Siga recto y gire a la izquierda', en:'Go straight and turn left'},
+      {es:'Está a la derecha, junto al banco', en:'It is on the right, next to the bank'},
+      {es:'El semáforo está en rojo', en:'The traffic light is red'},
+      {es:'Prefiero ir en bicicleta', en:'I prefer to go by bike'},
+      {es:'El tren llega en cinco minutos', en:'The train arrives in five minutes'},
+      {es:'Estaciono el carro aquí', en:'I park the car here'},
+      {es:'¿Está lejos de aquí?', en:'Is it far from here?'}
+    ]
+  },
+  {
+    id:'tecnologia', icon:'📱', title:'Tecnología y redes', sub:'Celular, internet y apps',
+    items:[
+      {es:'Mi teléfono se quedó sin batería', en:'My phone ran out of battery'},
+      {es:'¿Cuál es la contraseña del Wi-Fi?', en:'What is the Wi-Fi password?'},
+      {es:'Estoy enviando un mensaje', en:'I am sending a message'},
+      {es:'Subí una foto a las redes', en:'I posted a photo on social media'},
+      {es:'No tengo señal aquí', en:'I have no signal here'},
+      {es:'¿Puedes enviarme el enlace?', en:'Can you send me the link?'},
+      {es:'Estoy viendo un video', en:'I am watching a video'},
+      {es:'El video sigue cargando', en:'The video is still loading'},
+      {es:'Necesito actualizar la aplicación', en:'I need to update the app'},
+      {es:'Me olvidé mi contraseña', en:'I forgot my password'}
+    ]
+  },
+  {
+    id:'escuela', icon:'🎓', title:'En la escuela', sub:'Clases, deberes y maestros',
+    items:[
+      {es:'La clase empieza a las ocho', en:'Class starts at eight'},
+      {es:'Tengo tarea para mañana', en:'I have homework for tomorrow'},
+      {es:'El profesor explicó la lección', en:'The teacher explained the lesson'},
+      {es:'¿Puedo ir al baño?', en:'Can I go to the bathroom?'},
+      {es:'Aprobé el examen', en:'I passed the exam'},
+      {es:'Necesito un lápiz', en:'I need a pencil'},
+      {es:'Abre el libro en la página diez', en:'Open the book on page ten'},
+      {es:'Voy a la biblioteca', en:'I am going to the library'},
+      {es:'Mi materia favorita es inglés', en:'My favorite subject is English'},
+      {es:'Repite la palabra, por favor', en:'Repeat the word, please'}
+    ]
+  },
+  {
+    id:'familia', icon:'👨‍👩‍👧', title:'Familia y personas', sub:'Presenta a los tuyos',
+    items:[
+      {es:'Tengo dos hermanos', en:'I have two brothers'},
+      {es:'Mi mamá es muy amable', en:'My mom is very kind'},
+      {es:'Este es mi mejor amigo', en:'This is my best friend'},
+      {es:'Vivo con mis padres', en:'I live with my parents'},
+      {es:'Mi abuela cocina muy bien', en:'My grandmother cooks very well'},
+      {es:'Tienes una sonrisa bonita', en:'You have a beautiful smile'},
+      {es:'Somos una familia muy unida', en:'We are a close family'},
+      {es:'¿Cuántos hermanos tienes?', en:'How many siblings do you have?'},
+      {es:'Mi papá trabaja mucho', en:'My dad works a lot'},
+      {es:'Quiero conocer a tu familia', en:'I want to meet your family'}
+    ]
+  },
+  {
+    id:'ocio', icon:'🎬', title:'Cine, música y deporte', sub:'Habla de tus gustos',
+    items:[
+      {es:'Voy al cine el sábado', en:'I am going to the movies on Saturday'},
+      {es:'Me encanta esa película', en:'I love that movie'},
+      {es:'Mi banda favorita toca en vivo', en:'My favorite band plays live'},
+      {es:'Juego al fútbol los domingos', en:'I play soccer on Sundays'},
+      {es:'¿Has visto el último capítulo?', en:'Have you seen the last episode?'},
+      {es:'No sé bailar', en:'I do not know how to dance'},
+      {es:'Prefiero la comedia', en:'I prefer comedy'},
+      {es:'El partido fue increíble', en:'The game was incredible'},
+      {es:'Estoy leyendo un libro bueno', en:'I am reading a good book'},
+      {es:'¿Qué tipo de música te gusta?', en:'What kind of music do you like?'}
+    ]
+  },
+  {
+    id:'clima', icon:'🌦️', title:'El clima y la naturaleza', sub:'Lluvia, sol y estaciones',
+    items:[
+      {es:'Hoy hace mucho calor', en:'It is very hot today'},
+      {es:'Está lloviendo', en:'It is raining'},
+      {es:'Está nublado', en:'It is cloudy'},
+      {es:'Hace viento', en:'It is windy'},
+      {es:'En invierno nieva', en:'It snows in winter'},
+      {es:'Salimos a caminar al parque', en:'We go for a walk in the park'},
+      {es:'El cielo está despejado', en:'The sky is clear'},
+      {es:'Necesito una chaqueta', en:'I need a jacket'},
+      {es:'Primavera, verano, otoño e invierno', en:'Spring, summer, fall and winter'},
+      {es:'Es un día soleado', en:'It is a sunny day'}
+    ]
   }
 ];
 
@@ -210,13 +300,60 @@ const FREE_FALLBACKS = [
   {say:'I did not understand, but I like your accent!', es:'¡No te entendí, pero me gusta tu acento!'}
 ];
 
-/* ---------- chistes y premios del loro ---------- */
+/* ---------- respuestas del modo libre en ESPAÑOL (si el usuario habla en español) ----------
+   {say} = frase en inglés para practicar · {es} = respuesta que el Loro dice en voz alta */
+const FREE_REPLIES_ES = [
+  {test:/hola|buenos d[ií]as|buenas tardes|buenas noches|qu[eé] tal|c[oó]mo est[aá]s|como estas/i,
+   say:'Hi! How are you?', es:'¡Hola! Aquí estoy, listo para practicar. ¿Cómo estás?'},
+  {test:/me llamo|llamas|soy [a-záéíóú]+/i,
+   say:'Nice to meet you!', es:'¡Mucho gusto! Me encanta conocer gente nueva. ¿Cómo se escribe tu nombre en inglés?'},
+  {test:/de d[oó]nde|d[oó]nde vives|d[oó]nde eres/i,
+   say:'Where are you from?', es:'Yo soy de la jungla, pero me encanta viajar. ¿De dónde eres tú?'},
+  {test:/gracias|te lo agradezco|agradezco/i,
+   say:'You are welcome!', es:'¡De nada! Para eso estoy, amigo.'},
+  {test:/adi[oó]s|nos vemos|hasta luego|hasta pronto|me voy/i,
+   say:'Goodbye! See you tomorrow.', es:'¡Adiós! Vuelve cuando quieras, aquí estaré esperándote.'},
+  {test:/me gusta|me encanta|encanta/i,
+   say:'That sounds great! Tell me more.', es:'¡Qué bien! Cuéntame más, me encanta escucharte.'},
+  {test:/ayuda|no entiendo|dif[ií]cil|no puedo|me cuesta/i,
+   say:'Do not worry, step by step.', es:'No te preocupes: paso a paso. Repite después de mí y lo lograrás.'},
+  {test:/aprender|practicar|ingl[eé]s|estudiar/i,
+   say:'Practice a little every day.', es:'¡Eso es! Practica un poco cada día y en pocas semanas hablarás mucho mejor.'},
+  {test:/c[oó]mo se dice|c[oó]mo se escribe|traducci[oó]n/i,
+   say:'Good question! How do you say it in English?', es:'Buena pregunta. Dímelo en español y te lo digo en inglés.'},
+  {test:/qu[eé] hora|hora es|es la hora/i,
+   say:'What time is it?', es:'Mira el reloj y dímelo en inglés: «It is…» Te ayudo si te trabas.'},
+  {test:/estoy (cansado|cansada|triste|feliz|contento|contenta|mal|bien|nervioso|aburrido)/i,
+   say:'Tell me more! How is your day going?', es:'Cuéntame más sobre cómo te sientes. En inglés eso es «I am…» ¡Vamos!'},
+  {test:/chiste|broma|graci[ae]|hazme re[ií]r/i,
+   say:'Why did the student eat his homework? Because it was a piece of cake!', es:'Los chistes los cuento mejor en la llamada… ¡pero aquí va uno: ¿por qué el libro de matemáticas estaba triste? ¡Porque tenía muchos problemas! 📚'}
+];
+
+/* ---------- frases sueltas en español para el modo libre ---------- */
+const FREE_FALLBACKS_ES = [
+  {say:'Interesting! Now say it in English.', es:'¡Interesante! Ahora dilo en inglés para practicar.'},
+  {say:'I see! Tell me more.', es:'¡Ya veo! Cuéntame un poco más.'},
+  {say:'Nice try! Try a longer sentence.', es:'¡Buen intento! Prueba con una frase más larga.'},
+  {say:'Your Spanish is great! Now English?', es:'¡Tu español está genial! ¿Ahora intentamos en inglés?'},
+  {say:'Hmm, I am thinking… Try again!', es:'¡Hmm, estoy pensando… Inténtalo otra vez!'}
+];
+
+/* ---------- chistes y premios del loro (con traducción) ---------- */
 const JOKES = [
-  'Why did the student eat his homework? Because the teacher said it was a piece of cake! 🍰',
-  'What do you call a bear with no teeth? A gummy bear! 🐻',
-  'Why can\'t you give Elsa a balloon? Because she will let it go! 🎈',
-  'What do you call a fish without eyes? A fsh! 🐟',
-  'Why did the math book look sad? It had too many problems! 📚'
+  {en:'Why did the student eat his homework? Because the teacher said it was a piece of cake! 🍰',
+   es:'¿Por qué el estudiante se comió su tarea? ¡Porque la maestra dijo que era un pedazo de pie… piece of cake también significa «muy fácil»! 🍰'},
+  {en:'What do you call a bear with no teeth? A gummy bear! 🐻',
+   es:'¿Cómo se llama un oso sin dientes? ¡Un oso gominola! 🐻'},
+  {en:'Why can\'t you give Elsa a balloon? Because she will let it go! 🎈',
+   es:'¿Por qué no puedes darle un globo a Elsa? ¡Porque lo dejará ir! (let it go = soltar) 🎈'},
+  {en:'What do you call a fish without eyes? A fsh! 🐟',
+   es:'¿Cómo se llama un pez sin ojos? ¡Un psh! Sin las letras e… fsh 🐟'},
+  {en:'Why did the math book look sad? It had too many problems! 📚',
+   es:'¿Por qué el libro de matemáticas estaba triste? ¡Porque tenía demasiados problemas! 📚'},
+  {en:'What is a cat\'s favorite color? Purrr-ple! 🐈',
+   es:'¿Cuál es el color favorito de un gato? ¡El púrpura… marrull-ple! 🐈'},
+  {en:'Why do birds fly south in winter? Because it is too far to walk! 🐦',
+   es:'¿Por qué los pájaros vuelan al sur en invierno? ¡Porque está muy lejos para caminar! 🐦'}
 ];
 
 const CHEERS = ['¡Excelente!','¡Increíble!','¡Eres genial!','¡Perfecto!','¡Wow! ¡Así se hace!','¡Muy bien!'];
@@ -225,6 +362,7 @@ const NUDGES = ['¡Casi lo tienes!','Repítelo de nuevo, más despacio.','Tú pu
 const BADGES = [
   {id:'primera', ico:'🌱', name:'Primer paso', desc:'Completa 1 lección'},
   {id:'cinco',    ico:'📚', name:'Estudiante', desc:'Completa 5 lecciones'},
+  {id:'diez',     ico:'🏆', name:'Veterano', desc:'Completa 10 lecciones'},
   {id:'todas',    ico:'👑', name:'Maestro', desc:'Completa todas'},
   {id:'hablar',   ico:'🎙', name:'Hablador', desc:'Dice 30 frases'},
   {id:'racha3',   ico:'🔥', name:'En racha', desc:'3 días seguidos'},

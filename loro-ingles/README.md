@@ -15,8 +15,8 @@ Además tiene **llamada con IA**: tú preguntas y él te contesta, con **voz hum
 |---|---|
 | 🗣 **Repite** | Loro Loco dice una frase en inglés y tú la repites al micrófono. Te da puntaje y te corrige. |
 | 🔄 **Traduce** | Ves la frase en español y la dices en inglés. Si te atoras, toca la burbuja. |
-| 📞 **Llamada** | **Hablas y te responde de verdad** (IA). Toca 🎙 y pregúntale en inglés. |
-| 📚 **Lecciones** | 10 temas × 10 frases (100 frases): saludos, restaurante, viajes, trabajo… con tarjetas y mini-prueba. |
+| 📞 **Llamada** | **Hablas y te responde de verdad** (IA). Toca 🎙 y pregúntale en inglés **o en español**: te contesta en tu idioma. |
+| 📚 **Lecciones** | 16 temas × 10 frases (160 frases): saludos, restaurante, viajes, trabajo, transporte, tecnología… con tarjetas y mini-prueba. |
 | 🎮 **Juego** | Reto relámpago: 10 preguntas, 12 segundos, combo de puntos y récord. |
 | 🏆 **Perfil** | Nivel, XP, racha diaria, insignias y ajustes (voz y velocidad). |
 
@@ -48,6 +48,8 @@ Al entrar en **📞 Llamada** verás el cartel amarillo **🚀 Activar la IA gra
    Apple (solo la primera vez; Loro Loco no ve tu contraseña) y toca **Continue**.
 3. Listo: a partir de ahí **Loro Loco te responde de verdad**, en inglés sencillo,
    con la traducción al español debajo y correcciones si te equivocas.
+   **Si le hablas en español, te contesta en español** y te muestra la frase
+   en inglés para que la practiques; el micrófono se adapta solo a tu idioma.
 
 - **¿No quieres crear cuenta?** La llamada sigue funcionando en **modo
   básico** con respuestas de respaldo, para que nunca se rompa.
@@ -85,7 +87,7 @@ Para afinar la voz del dispositivo, en **🏆 Perfil → Ajustes**:
 loro-ingles/
 ├── index.html      ← estructura de la app
 ├── styles.css      ← diseño (tema tropical, para el pulgar)
-├── data.js         ← 100 frases, chistes y respuestas
+├── data.js         ← 160 frases, chistes y respuestas (en inglés y español)
 ├── app.js          ← voz, micrófono, lecciones, juego, perfil
 ├── call.js         ← la llamada con IA
 ├── manifest.json   ← manifiesto PWA (para instalar)

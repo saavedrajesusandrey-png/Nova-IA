@@ -184,14 +184,16 @@ function initBeak(){
   /* si la foto falla, las capas nunca se muestran y queda el dibujo SVG */
 }
 
-/* Habla de forma natural: frase por frase, con pausas cortas */
-async function speakNatural(text){
+/* Habla de forma natural: frase por frase, con pausas de conversación real
+   (más aire tras una pregunta o un saludo) */
+async function speakNatural(text, opts){
+  opts = opts || {};
   const parts = String(text).match(/[^.!?…]+[.!?…]*\s*/g) || [text];
   for (const p of parts){
     const t = p.trim();
     if (!t) continue;
-    await speak(t);
-    await wait(110);
+    await speak(t, opts);
+    await wait(/[?!…]/.test(t) ? 300 : 140);
   }
 }
 
@@ -250,7 +252,7 @@ function webSpeak(text, lang, token){
     a.play().then(() => {
       if (!webVoiceSeen){
         webVoiceSeen = true;
-        toast('🔊 Voz natural activada: Loro Loco ya no suena robótico');
+        toast('🔊 Voz natural activada: ya hablo con voz de verdad 🦜');
       }
     }).catch(() => fin(false));
   });
@@ -298,7 +300,7 @@ async function humanSpeak(text, lang, token){
     await audio.play();
     if (!humanVoiceSeen){
       humanVoiceSeen = true;
-      toast('🔊 Voz humana activada: Loro Loco ya no suena robótico');
+      toast('🔊 Voz humana activada: escucha mi voz de profesor 🦜');
     }
     /* espera a que termine de hablar (con tope de seguridad) */
     await new Promise(res => {
@@ -416,6 +418,7 @@ function checkBadges(){
   const doneCount = LESSONS.filter(l => (S.lessons[l.id] || 0) >= l.items.length).length;
   if (doneCount >= 1) unlock('primera');
   if (doneCount >= 5) unlock('cinco');
+  if (doneCount >= 10) unlock('diez');
   if (doneCount >= LESSONS.length) unlock('todas');
   if (S.said >= 30) unlock('hablar');
   if (S.streak >= 3) unlock('racha3');
@@ -639,6 +642,9 @@ $('#answerInput').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.p
    PANTALLA: LECCIONES
    ============================================================ */
 function renderLessons(){
+  const sub = $('#lessonsSub');
+  if (sub) sub.textContent = LESSONS.length + ' temas · ' + ALL.length +
+    ' frases reales: tarjetas, práctica oral y una prueba final en cada tema.';
   $('#lessonList').innerHTML = LESSONS.map(l => {
     const done = S.lessons[l.id] || 0;
     const pct = Math.round(done / l.items.length * 100);
@@ -1028,7 +1034,7 @@ $('#bestBox').innerHTML = '🏆 Mejor puntaje: <b>' + S.best + '</b>';
 if (!S.seen){
   S.seen = true; save();
   setTimeout(() => {
-    toast('🦜 ¡Hola! Soy Loro Loco. Toca 🎙 y habla en inglés: yo te corrijo.');
+    toast('🦜 ¡Hola! Soy Loro Loco. Toca 🎙 y háblale en inglés o en español: yo te corrijo.');
     setTimeout(() => toast('Elige 📚 Lecciones para empezar con frases fáciles.'), 3400);
   }, 600);
 }
