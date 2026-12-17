@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="description" content="NovaCut: editor de videos con IA para celular. Mejora automática, recorte inteligente, filtros, textos y exportación gratis.">
+<meta name="theme-color" content="#0b0b14">
+<meta name="color-scheme" content="dark">
+<title>NovaCut · Editor de videos con IA</title>
+<link rel="icon" href="../icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="NovaCut">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ================= BARRA SUPERIOR ================= -->
+<header class="top">
+  <a class="back" href="../index.html" title="Volver a Nova IA">←</a>
+  <div class="brand"><span class="brand-logo">🎬</span> Nova<b>Cut</b></div>
+  <div class="top-spacer"></div>
+  <button class="btn-ghost" id="btnChange" hidden title="Cambiar de video">🔁</button>
+  <button class="btn-grad" id="btnExport" hidden>⬇ Exportar</button>
+</header>
+
+<main id="main">
+
+  <!-- ================= ESCENARIO ================= -->
+  <section class="stage" id="stage">
+    <canvas id="canvas"></canvas>
+
+    <div class="stage-empty" id="stageEmpty">
+      <div class="orb"></div>
+      <h1>Edita videos<br><span>como un profesional</span></h1>
+      <p>Sube un video y la IA lo <b>mejora solo</b>, detecta escenas,<br>recorta silencios y lo exporta en segundos.</p>
+      <button class="big-btn" id="btnPick">📱 Elegir video</button>
+      <p class="hint">también puedes arrastrar un archivo aquí</p>
+      <div class="feature-row">
+        <span>✨ Auto-mejora</span><span>🎬 Escenas</span><span>✂️ Sin silencios</span><span>⬇ Exportar</span>
+      </div>
+    </div>
+
+    <button class="play-big" id="btnPlayBig" hidden aria-label="Reproducir">▶</button>
+    <div class="stage-badge" id="stageBadge" hidden>9:16</div>
+
+    <div class="scan-overlay" id="scanOverlay" hidden>
+      <div class="spinner"></div>
+      <p id="scanText">Analizando video…</p>
+      <div class="scan-bar"><div id="scanBarFill"></div></div>
+    </div>
+  </section>
+
+  <!-- ================= LÍNEA DE TIEMPO ================= -->
+  <section class="card timeline-card" id="timelineCard" hidden>
+    <div class="time-row">
+      <span class="t-cur" id="tCur">0:00</span>
+      <span class="sel-info" id="selInfo">selección 0:00</span>
+      <span class="t-dur" id="tDur">0:00</span>
+    </div>
+
+    <div class="timeline" id="timeline">
+      <div class="thumbs" id="thumbs"></div>
+      <div class="dim dim-l" id="dimL"></div>
+      <div class="dim dim-r" id="dimR"></div>
+      <div class="markers" id="markers"></div>
+      <div class="playhead" id="playhead"></div>
+      <div class="handle handle-in" id="hIn"><i></i></div>
+      <div class="handle handle-out" id="hOut"><i></i></div>
+    </div>
+
+    <div class="transport">
+      <button class="t-btn" id="btnBack5" title="5 segundos atrás">⏪</button>
+      <button class="t-btn play" id="btnPlay" title="Reproducir">▶</button>
+      <button class="t-btn" id="btnFwd5" title="5 segundos adelante">⏩</button>
+      <button class="t-btn ghost" id="btnResetTrim" title="Usar el video completo">↺</button>
+      <div class="top-spacer"></div>
+      <button class="t-btn ghost" id="btnSetIn" title="Marcar inicio aquí">▸|</button>
+      <button class="t-btn ghost" id="btnSetOut" title="Marcar fin aquí">|◂</button>
+    </div>
+  </section>
+
+  <!-- ================= IA ================= -->
+  <section class="ai-row" id="aiRow" hidden>
+    <button class="ai-btn" data-ai="enhance"><span class="ai-ico">✨</span><span>Auto-mejora</span></button>
+    <button class="ai-btn" data-ai="scenes"><span class="ai-ico">🎬</span><span>Detectar escenas</span></button>
+    <button class="ai-btn" data-ai="silence"><span class="ai-ico">✂️</span><span>Quitar silencios</span></button>
+    <button class="ai-btn" data-ai="magic"><span class="ai-ico">🪄</span><span>Modo mágico</span></button>
+  </section>
+
+  <!-- ================= HERRAMIENTAS ================= -->
+  <section class="card tools" id="tools" hidden>
+    <nav class="tool-tabs">
+      <button class="tool-tab active" data-pane="filters">🎚️ Filtros</button>
+      <button class="tool-tab" data-pane="text">📝 Texto</button>
+      <button class="tool-tab" data-pane="adjust">📐 Ajustes</button>
+      <button class="tool-tab" data-pane="audio">🎵 Audio</button>
+    </nav>
+
+    <!-- Filtros -->
+    <div class="pane active" id="pane-filters">
+      <div class="presets" id="presets">
+        <button class="preset active" data-preset="normal"><i style="background:linear-gradient(135deg,#888,#ddd)"></i>Normal</button>
+        <button class="preset" data-preset="cine"><i style="background:linear-gradient(135deg,#2b4a6f,#e8b98a)"></i>Cine</button>
+        <button class="preset" data-preset="vintage"><i style="background:linear-gradient(135deg,#a5763f,#f3d9a4)"></i>Vintage</button>
+        <button class="preset" data-preset="noir"><i style="background:linear-gradient(135deg,#111,#bbb)"></i>Noir</button>
+        <button class="preset" data-preset="frio"><i style="background:linear-gradient(135deg,#2a6fd4,#9fe0ff)"></i>Frío</button>
+        <button class="preset" data-preset="calido"><i style="background:linear-gradient(135deg,#e07b2a,#ffd98a)"></i>Cálido</button>
+        <button class="preset" data-preset="vibrante"><i style="background:linear-gradient(135deg,#ff2d78,#4dd4ff)"></i>Vibrante</button>
+        <button class="preset" data-preset="suave"><i style="background:linear-gradient(135deg,#d9b8ff,#ffd6ec)"></i>Suave</button>
+      </div>
+
+      <div class="sliders">
+        <label>Brillo <output id="o-b">100</output>
+          <input type="range" id="s-b" min="30" max="200" value="100"></label>
+        <label>Contraste <output id="o-c">100</output>
+          <input type="range" id="s-c" min="30" max="220" value="100"></label>
+        <label>Saturación <output id="o-s">100</output>
+          <input type="range" id="s-s" min="0" max="300" value="100"></label>
+        <label>Tono <output id="o-h">0</output>
+          <input type="range" id="s-h" min="-180" max="180" value="0"></label>
+        <label>Desenfoque <output id="o-bl">0</output>
+          <input type="range" id="s-bl" min="0" max="12" value="0"></label>
+        <label>Blanco y negro <output id="o-g">0</output>
+          <input type="range" id="s-g" min="0" max="100" value="0"></label>
+        <label>Sepia <output id="o-se">0</output>
+          <input type="range" id="s-se" min="0" max="100" value="0"></label>
+      </div>
+      <button class="mini-btn" id="btnResetFilter">↺ Restablecer filtros</button>
+    </div>
+
+    <!-- Texto -->
+    <div class="pane" id="pane-text">
+      <p class="tip">Agrega un texto y arrástralo sobre el video con el dedo.</p>
+      <div class="row">
+        <input type="text" id="txtInput" placeholder="Escribe tu texto…" maxlength="80">
+      </div>
+      <div class="row colors" id="txtColors">
+        <button class="color active" data-color="#ffffff" style="background:#fff"></button>
+        <button class="color" data-color="#ffe066" style="background:#ffe066"></button>
+        <button class="color" data-color="#ff5c8a" style="background:#ff5c8a"></button>
+        <button class="color" data-color="#7cffb2" style="background:#7cffb2"></button>
+        <button class="color" data-color="#6ec8ff" style="background:#6ec8ff"></button>
+        <button class="color" data-color="#c39bff" style="background:#c39bff"></button>
+        <button class="color" data-color="#000000" style="background:#111;border:1px solid #555"></button>
+      </div>
+      <label class="small-label">Tamaño <output id="o-ts">7</output>
+        <input type="range" id="s-ts" min="2" max="16" value="7"></label>
+      <div class="row">
+        <button class="btn primary" id="btnAddText">＋ Agregar texto</button>
+        <button class="mini-btn active" id="btnTextShadow">✒️ Sombra</button>
+      </div>
+      <div class="text-list" id="textList"><div class="empty-mini">Sin textos todavía.</div></div>
+    </div>
+
+    <!-- Ajustes -->
+    <div class="pane" id="pane-adjust">
+      <div class="group-label">Formato</div>
+      <div class="chips" id="aspectChips">
+        <button class="chip active" data-asp="original">Original</button>
+        <button class="chip" data-asp="9:16">📱 9:16</button>
+        <button class="chip" data-asp="1:1">◻️ 1:1</button>
+        <button class="chip" data-asp="4:5">🖼 4:5</button>
+        <button class="chip" data-asp="16:9">🖥 16:9</button>
+      </div>
+
+      <div class="group-label">Velocidad</div>
+      <div class="chips" id="speedChips">
+        <button class="chip" data-speed="0.5">0.5×</button>
+        <button class="chip" data-speed="0.75">0.75×</button>
+        <button class="chip active" data-speed="1">1×</button>
+        <button class="chip" data-speed="1.5">1.5×</button>
+        <button class="chip" data-speed="2">2×</button>
+      </div>
+
+      <div class="group-label">Orientación</div>
+      <div class="row">
+        <button class="mini-btn" id="btnRotate">🔄 Rotar 90°</button>
+        <button class="mini-btn" id="btnFlipX">↔ Voltear</button>
+        <button class="mini-btn" id="btnFlipY">↕ Invertir</button>
+      </div>
+
+      <div class="group-label">Calidad de exportación</div>
+      <div class="chips" id="qualityChips">
+        <button class="chip" data-q="720">720p · ligero</button>
+        <button class="chip active" data-q="1080">1080p · HD</button>
+      </div>
+    </div>
+
+    <!-- Audio -->
+    <div class="pane" id="pane-audio">
+      <label class="small-label">Volumen del video <output id="o-vv">100</output>
+        <input type="range" id="s-vv" min="0" max="100" value="100"></label>
+
+      <div class="group-label">Música de fondo</div>
+      <div class="row">
+        <button class="btn primary" id="btnPickMusic">🎵 Elegir música</button>
+        <button class="mini-btn danger" id="btnClearMusic" hidden>🗑 Quitar</button>
+      </div>
+      <div class="music-name" id="musicName" hidden></div>
+      <label class="small-label" id="musicVolWrap" hidden>Volumen de la música <output id="o-mv">60</output>
+        <input type="range" id="s-mv" min="0" max="100" value="60"></label>
+      <p class="tip">La música se mezcla con el sonido original y sale en el video exportado.</p>
+    </div>
+  </section>
+
+  <footer class="foot">NovaCut · todo se procesa en tu celular 📱 <b>nada se sube a internet</b> · <a href="../index.html">Nova IA</a></footer>
+</main>
+
+<input type="file" id="videoInput" accept="video/*" hidden>
+<input type="file" id="musicInput" accept="audio/*" hidden>
+<video id="video" class="offscreen" playsinline preload="auto"></video>
+<video id="scanVideo" class="offscreen" playsinline muted></video>
+
+<!-- ================= MODAL EXPORTAR ================= -->
+<div class="modal hidden" id="exportModal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="expTitle">⬇ Exportar video</h2>
+      <button class="icon-btn" id="btnCloseExport" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="modal-body">
+
+      <div id="expSetup">
+        <div class="summary" id="expSummary"></div>
+        <div class="tips">
+          <h4>Se exportará</h4>
+          <ul class="plain">
+            <li>El tramo seleccionado de la línea de tiempo</li>
+            <li>Filtros, textos, formato, velocidad y orientación</li>
+            <li>Sonido original + música de fondo (si agregaste)</li>
+          </ul>
+        </div>
+        <p class="tip">⏳ La exportación tarda lo que dure el tramo (se graba en tiempo real).</p>
+      </div>
+
+      <div id="expRunning" hidden>
+        <div class="progress-ring"><div class="pct" id="expPct">0%</div></div>
+        <p class="center" id="expStatus">Grabando… no cierres esta ventana.</p>
+        <div class="progress-track"><div id="expBar"></div></div>
+      </div>
+
+      <div id="expDone" hidden>
+        <video id="expResult" controls playsinline></video>
+        <p class="center muted" id="expMeta"></p>
+      </div>
+
+      <div id="expError" hidden>
+        <p class="center">😢 <span id="expErrorMsg"></span></p>
+      </div>
+
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="btnExpCancel">Cancelar</button>
+      <button class="btn primary" id="btnExpStart">🎬 Empezar</button>
+      <button class="btn primary" id="btnExpDownload" hidden>⬇ Descargar</button>
+      <button class="btn" id="btnExpShare" hidden>📤 Compartir</button>
+      <button class="btn ghost" id="btnExpAgain" hidden>✏️ Seguir editando</button>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
