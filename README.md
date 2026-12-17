@@ -112,23 +112,31 @@ También puedes personalizar las **instrucciones** que recibe la IA (mismo cuadr
 
 ---
 
-## 🎬 NovaCut · Editor de videos con IA (app incluida)
+## 🎬 NovaCut · Editor de videos e imágenes con IA (app incluida)
 
-En la carpeta **`editor-video/`** viene **NovaCut**, un editor de videos para celular
-(PWA, se instala como app) que funciona **100% en tu navegador** — nada se sube a internet.
+En la carpeta **`editor-video/`** viene **NovaCut**, un editor de videos **e imágenes** para celular
+(PWA, se instala como app) que funciona **100% en tu navegador** — nada se sube a internet
+(solo la creación con IA usa servicios gratuitos de imagen).
 
 | Función | Qué hace |
 |---|---|
 | ✨ **Auto-mejora (IA)** | Analiza el video y ajusta solo brillo, contraste y saturación |
+| 💎 **Calidad 4K (IA)** | Sube la nitidez de verdad (filtro de enfoque), mejora el contraste y exporta un nivel por encima (1080p → 2K → 4K) |
 | 🎬 **Detectar escenas (IA)** | Marca en la línea de tiempo los cambios de plano |
 | ✂️ **Quitar silencios (IA)** | Recorta solo el inicio y el fin donde no hay sonido |
-| 🪄 **Modo mágico** | Ejecuta las tres anteriores de una vez |
-| 🎚️ Filtros | Presets (Cine, Vintage, Noir, Frío, Cálido, Vibrante, Suave) + 7 controles manuales |
+| 🪄 **Modo mágico** | Ejecuta todas las anteriores de una vez |
+| ✨ **Crear video con IA (texto)** | Escribes tu idea y la IA dibuja cada escena y las anima en un video con movimiento, textos y música |
+| 🖼️ **Editor de imágenes** | Filtros, textos, rotación, ✨ auto-mejora, 💎 nitidez + guardar al doble de tamaño en PNG sin pérdida |
+| 🎚️ Filtros | Presets (Cine, Vintage, Noir, Frío, Cálido, Vibrante, Suave) + 8 controles manuales (incluye **nitidez**) |
 | 📝 Textos | Varios textos, colores, sombra, y se arrastran con el dedo sobre el video |
 | 📐 Formato | 9:16 (Reels/TikTok), 1:1, 4:5, 16:9, rotar y voltear |
 | 🎵 Audio | Volumen del video + música de fondo que se mezcla al exportar |
 | ⏱ Recorte | Inicio/fin arrastrables, marcadores ▸| / |◂ y navegación por escenas |
-| ⬇ Exportar | Graba el video con todo aplicado (720p/1080p) y lo descarga o lo comparte |
+| ⬇ Exportar video | **720p · 1080p FHD · 2K · 4K UHD**, se descarga o se comparte |
+| ⬇ Guardar imagen | PNG sin pérdida a resolución completa (×2 con 💎) |
+
+**Sobre la creación con IA:** usa el servicio gratuito *Pollinations* (~1 imagen cada 45 segundos)
+y, si está saturado, la cola gratuita de *Stable Horde*. No necesita claves ni cuentas.
 
 **Para usarla:**
 1. Con el servidor local: `Iniciar-servidor.bat` → `http://127.0.0.1:8000/editor-video/`
@@ -137,6 +145,12 @@ En la carpeta **`editor-video/`** viene **NovaCut**, un editor de videos para ce
 
 En el celular: ábrela y toca **📲 Instalar** (Chrome → *Instalar aplicación*, iPhone → *Compartir → Añadir a pantalla de inicio*).
 Recomendado **Chrome / Edge** para exportar video (usa MediaRecorder).
+
+### 🏪 Publicarla en Google Play Store
+
+NovaCut es una PWA y se empaqueta como **TWA** sin programar nada más.
+La guía paso a paso está en **[`editor-video/PLAYSTORE.md`](editor-video/PLAYSTORE.md)**:
+PWABuilder → paquete `.aab` → Play Console (USD 25 una sola vez) → publicar.
 
 ---
 

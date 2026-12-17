@@ -1,5 +1,5 @@
 /* NovaCut · service worker: la app funciona sin internet */
-const CACHE = 'novacut-v1';
+const CACHE = 'novacut-v3';
 const SHELL = [
   './',
   './index.html',

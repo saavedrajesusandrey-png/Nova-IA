@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="description" content="NovaCut: editor de videos con IA para celular. Mejora automática, recorte inteligente, filtros, textos y exportación gratis.">
+<meta name="description" content="NovaCut: editor de videos e imágenes con IA para celular. Calidad 4K, creación de videos por texto con IA, filtros, textos y exportación gratis.">
 <meta name="theme-color" content="#0b0b14">
 <meta name="color-scheme" content="dark">
-<title>NovaCut · Editor de videos con IA</title>
+<title>NovaCut · Videos e imágenes con IA</title>
 <link rel="icon" href="../icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -35,12 +35,28 @@
 
     <div class="stage-empty" id="stageEmpty">
       <div class="orb"></div>
-      <h1>Edita videos<br><span>como un profesional</span></h1>
-      <p>Sube un video y la IA lo <b>mejora solo</b>, detecta escenas,<br>recorta silencios y lo exporta en segundos.</p>
-      <button class="big-btn" id="btnPick">📱 Elegir video</button>
+      <h1>Edita y crea con<br><span>inteligencia artificial</span></h1>
+      <p>Videos en <b>calidad 4K</b>, imágenes HD y videos<br>creados <b>desde tu texto</b> con IA. Gratis y sin subir nada.</p>
+      <div class="home-actions">
+        <button class="home-btn hb-video" id="btnPick">
+          <span class="hb-ico">📱</span>
+          <span class="hb-txt"><b>Editar video</b><i>Mejora 4K · filtros · textos</i></span>
+          <span class="hb-arrow">→</span>
+        </button>
+        <button class="home-btn hb-img" id="btnPickImage">
+          <span class="hb-ico">🖼️</span>
+          <span class="hb-txt"><b>Editar imagen</b><i>Filtros · texto · calidad HD</i></span>
+          <span class="hb-arrow">→</span>
+        </button>
+        <button class="home-btn hb-ai" id="btnCreateAI">
+          <span class="hb-ico">✨</span>
+          <span class="hb-txt"><b>Crear con IA</b><i>Escribe una idea → video hecho con IA</i></span>
+          <span class="hb-arrow">→</span>
+        </button>
+      </div>
       <p class="hint">también puedes arrastrar un archivo aquí</p>
       <div class="feature-row">
-        <span>✨ Auto-mejora</span><span>🎬 Escenas</span><span>✂️ Sin silencios</span><span>⬇ Exportar</span>
+        <span>💎 Calidad 4K</span><span>✨ Auto-mejora</span><span>🎬 Escenas</span><span>🖼️ Imágenes</span><span>✨ IA texto→video</span>
       </div>
     </div>
 
@@ -72,7 +88,7 @@
       <div class="handle handle-out" id="hOut"><i></i></div>
     </div>
 
-    <div class="transport">
+    <div class="transport" id="transport">
       <button class="t-btn" id="btnBack5" title="5 segundos atrás">⏪</button>
       <button class="t-btn play" id="btnPlay" title="Reproducir">▶</button>
       <button class="t-btn" id="btnFwd5" title="5 segundos adelante">⏩</button>
@@ -83,12 +99,28 @@
     </div>
   </section>
 
-  <!-- ================= IA ================= -->
+  <!-- ================= IA (video) ================= -->
   <section class="ai-row" id="aiRow" hidden>
     <button class="ai-btn" data-ai="enhance"><span class="ai-ico">✨</span><span>Auto-mejora</span></button>
+    <button class="ai-btn" data-ai="quality"><span class="ai-ico">💎</span><span>Calidad 4K</span></button>
     <button class="ai-btn" data-ai="scenes"><span class="ai-ico">🎬</span><span>Detectar escenas</span></button>
     <button class="ai-btn" data-ai="silence"><span class="ai-ico">✂️</span><span>Quitar silencios</span></button>
     <button class="ai-btn" data-ai="magic"><span class="ai-ico">🪄</span><span>Modo mágico</span></button>
+  </section>
+
+  <!-- ================= IA (imagen) ================= -->
+  <section class="ai-row" id="imgRow" hidden>
+    <button class="ai-btn" data-img="quality"><span class="ai-ico">💎</span><span>Mejorar calidad</span></button>
+    <button class="ai-btn" data-img="enhance"><span class="ai-ico">✨</span><span>Auto-mejora</span></button>
+    <button class="ai-btn" data-img="save"><span class="ai-ico">⬇️</span><span>Guardar imagen</span></button>
+  </section>
+
+  <!-- ================= IA (video creado con IA) ================= -->
+  <section class="ai-row" id="aiCreateRow" hidden>
+    <button class="ai-btn" data-aic="add"><span class="ai-ico">➕</span><span>Más escenas</span></button>
+    <button class="ai-btn" data-aic="remix"><span class="ai-ico">🔀</span><span>Recrear</span></button>
+    <button class="ai-btn" data-aic="dur"><span class="ai-ico">⏱️</span><span id="aicDurLabel">3s por escena</span></button>
+    <button class="ai-btn" data-aic="new"><span class="ai-ico">🗑️</span><span>Empezar de nuevo</span></button>
   </section>
 
   <!-- ================= HERRAMIENTAS ================= -->
@@ -97,7 +129,7 @@
       <button class="tool-tab active" data-pane="filters">🎚️ Filtros</button>
       <button class="tool-tab" data-pane="text">📝 Texto</button>
       <button class="tool-tab" data-pane="adjust">📐 Ajustes</button>
-      <button class="tool-tab" data-pane="audio">🎵 Audio</button>
+      <button class="tool-tab" data-pane="audio" id="tabAudio">🎵 Audio</button>
     </nav>
 
     <!-- Filtros -->
@@ -124,6 +156,8 @@
           <input type="range" id="s-h" min="-180" max="180" value="0"></label>
         <label>Desenfoque <output id="o-bl">0</output>
           <input type="range" id="s-bl" min="0" max="12" value="0"></label>
+        <label>Nitidez · mejorar calidad <output id="o-sh">0</output>
+          <input type="range" id="s-sh" min="0" max="100" value="0"></label>
         <label>Blanco y negro <output id="o-g">0</output>
           <input type="range" id="s-g" min="0" max="100" value="0"></label>
         <label>Sepia <output id="o-se">0</output>
@@ -167,7 +201,7 @@
         <button class="chip" data-asp="16:9">🖥 16:9</button>
       </div>
 
-      <div class="group-label">Velocidad</div>
+      <div class="group-label" id="lblSpeed">Velocidad</div>
       <div class="chips" id="speedChips">
         <button class="chip" data-speed="0.5">0.5×</button>
         <button class="chip" data-speed="0.75">0.75×</button>
@@ -183,16 +217,19 @@
         <button class="mini-btn" id="btnFlipY">↕ Invertir</button>
       </div>
 
-      <div class="group-label">Calidad de exportación</div>
+      <div class="group-label" id="lblQuality">Calidad de exportación</div>
       <div class="chips" id="qualityChips">
-        <button class="chip" data-q="720">720p · ligero</button>
-        <button class="chip active" data-q="1080">1080p · HD</button>
+        <button class="chip" data-q="720">720p</button>
+        <button class="chip active" data-q="1080">1080p · FHD</button>
+        <button class="chip" data-q="1440">2K · QHD</button>
+        <button class="chip" data-q="2160">4K · UHD</button>
       </div>
+      <p class="tip" id="tipQuality">💎 A mayor resolución se ve más nítido pero pesa más. En 4K puede ir más lento en celulares antiguos.</p>
     </div>
 
     <!-- Audio -->
     <div class="pane" id="pane-audio">
-      <label class="small-label">Volumen del video <output id="o-vv">100</output>
+      <label class="small-label" id="videoVolGroup">Volumen del video <output id="o-vv">100</output>
         <input type="range" id="s-vv" min="0" max="100" value="100"></label>
 
       <div class="group-label">Música de fondo</div>
@@ -211,9 +248,21 @@
 </main>
 
 <input type="file" id="videoInput" accept="video/*" hidden>
+<input type="file" id="imageInput" accept="image/*" hidden>
 <input type="file" id="musicInput" accept="audio/*" hidden>
 <video id="video" class="offscreen" playsinline preload="auto"></video>
 <video id="scanVideo" class="offscreen" playsinline muted></video>
+<img id="editImage" class="offscreen" alt="">
+
+<!-- filtro SVG de nitidez (se usa al dibujar en el canvas) -->
+<svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
+  <filter id="nc-sharpen" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">
+    <feConvolveMatrix id="ncKern" in="SourceGraphic" order="3" preserveAlpha="true"
+      kernelMatrix="0 -1 0 -1 5 -1 0 -1 0" result="sharp"/>
+    <feComposite in="sharp" in2="SourceGraphic" operator="arithmetic"
+      k1="0" k2="0.7" k3="0.3" k4="0" result="mixed"/>
+  </filter>
+</svg>
 
 <!-- ================= MODAL EXPORTAR ================= -->
 <div class="modal hidden" id="exportModal">
@@ -228,7 +277,7 @@
         <div class="summary" id="expSummary"></div>
         <div class="tips">
           <h4>Se exportará</h4>
-          <ul class="plain">
+          <ul class="plain" id="expTips">
             <li>El tramo seleccionado de la línea de tiempo</li>
             <li>Filtros, textos, formato, velocidad y orientación</li>
             <li>Sonido original + música de fondo (si agregaste)</li>
@@ -245,6 +294,7 @@
 
       <div id="expDone" hidden>
         <video id="expResult" controls playsinline></video>
+        <img id="expResultImg" alt="Imagen exportada" hidden>
         <p class="center muted" id="expMeta"></p>
       </div>
 
@@ -264,6 +314,66 @@
 </div>
 
 <div class="toasts" id="toasts"></div>
+
+<!-- ================= MODAL CREAR CON IA ================= -->
+<div class="modal hidden" id="aiModal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2>✨ Crear video con IA</h2>
+      <button class="icon-btn" id="btnCloseAi" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="modal-body">
+
+      <div id="aiForm">
+        <label class="small-label" style="display:block;margin-bottom:6px">Describe el video que quieres</label>
+        <textarea id="aiPrompt" rows="3"
+          placeholder="Ej: un gato astronauta flotando en el espacio con colores neón, cámara lenta…"></textarea>
+
+        <div class="group-label">Estilo</div>
+        <div class="chips" id="aiStyles">
+          <button class="chip active" data-style="">✨ Automático</button>
+          <button class="chip" data-style="fotorealista, iluminación cinematográfica">📷 Realista</button>
+          <button class="chip" data-style="estilo cine, plano cinematográfico, grain">🎬 Cine</button>
+          <button class="chip" data-style="anime estilo japonés, colores vibrantes">🌸 Anime</button>
+          <button class="chip" data-style="render 3D, pixar, brillante">🧸 3D</button>
+          <button class="chip" data-style="pixel art, retro videojuego">👾 Pixel</button>
+          <button class="chip" data-style="acuarela, ilustración suave">🎨 Acuarela</button>
+          <button class="chip" data-style="estilo retro años 80, neón">📼 Retro</button>
+        </div>
+
+        <div class="group-label">Formato</div>
+        <div class="chips" id="aiAspect">
+          <button class="chip active" data-aiasp="9:16">📱 9:16 · Reels</button>
+          <button class="chip" data-aiasp="16:9">🖥 16:9 · YouTube</button>
+          <button class="chip" data-aiasp="1:1">◻️ 1:1 · Post</button>
+        </div>
+
+        <div class="group-label">Escenas</div>
+        <div class="chips" id="aiCount">
+          <button class="chip" data-count="4">4 escenas</button>
+          <button class="chip active" data-count="6">6 escenas</button>
+          <button class="chip" data-count="8">8 escenas</button>
+        </div>
+
+        <p class="tip">✨ La IA dibuja cada escena con tu texto y luego las anima en un video con
+          movimiento, tus textos y música. Todo en tu celular.<br>
+          ⏱ El plan gratuito genera <b>una escena cada ~45 segundos</b> (6 escenas ≈ 5 minutos).</p>
+      </div>
+
+      <div id="aiProgress" hidden>
+        <div class="progress-track"><div id="aiBar"></div></div>
+        <p class="center" id="aiProgressText">Generando escena 1/6…</p>
+        <div class="filmstrip" id="aiFilm"></div>
+      </div>
+
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="btnAiCancel">Cancelar</button>
+      <button class="btn primary" id="btnAiGenerate">✨ Generar escenas</button>
+      <button class="btn primary" id="btnAiUse" hidden>🎬 Usar en el editor</button>
+    </div>
+  </div>
+</div>
 
 <script src="app.js"></script>
 </body>

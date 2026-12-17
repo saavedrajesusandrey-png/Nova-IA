@@ -100,10 +100,11 @@ output{color:var(--acc2);font-weight:700;font-size:.8em}
 .stage:has(#canvas:not([hidden])) #canvas{display:block}
 
 .stage-empty{
-  position:absolute;inset:0;
+  position:relative;width:100%;
   display:flex;flex-direction:column;align-items:center;justify-content:center;
-  text-align:center;padding:26px 20px;gap:6px;
+  text-align:center;padding:30px 20px;gap:6px;
   background:linear-gradient(180deg,#14142680,#0b0b14e0);
+  border-radius:22px;
 }
 .stage-empty h1{
   font-size:clamp(24px,6vw,34px);margin:6px 0 0;line-height:1.15;font-weight:900;
@@ -407,3 +408,77 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
   #main{max-width:820px}
   .stage-empty h1{font-size:36px}
 }
+
+/* ============================================================
+   NUEVO · inicio, IA, imágenes y filmstrip
+   ============================================================ */
+
+/* --- botones de inicio --- */
+.home-actions{display:flex;flex-direction:column;gap:10px;width:100%;max-width:340px;margin-top:14px}
+.home-btn{
+  display:flex;align-items:center;gap:13px;
+  padding:13px 15px;border-radius:17px;text-align:left;
+  background:linear-gradient(180deg,#ffffff10,#ffffff06);
+  border:1px solid #ffffff1c;color:var(--txt);
+  transition:transform .12s, border-color .2s, box-shadow .2s;
+}
+.home-btn:active{transform:scale(.97)}
+.hb-ico{
+  width:46px;height:46px;border-radius:14px;display:grid;place-items:center;
+  font-size:23px;flex:0 0 auto;background:#ffffff12;
+}
+.hb-txt{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.hb-txt b{font-size:15.5px;font-weight:800}
+.hb-txt i{font-size:12px;color:var(--muted);font-style:normal}
+.hb-arrow{font-size:17px;opacity:.55}
+.hb-video .hb-ico{background:linear-gradient(135deg,#7c5cff55,#7c5cff22);box-shadow:0 0 18px #7c5cff44}
+.hb-img .hb-ico{background:linear-gradient(135deg,#ff4d9d55,#ff4d9d22);box-shadow:0 0 18px #ff4d9d44}
+.hb-ai{
+  background:linear-gradient(135deg,#7c5cff3d,#ff4d9d33);
+  border-color:#ffffff33;
+  box-shadow:0 8px 26px #7c5cff33;
+}
+.hb-ai .hb-ico{background:var(--grad);box-shadow:0 0 20px #ff4d9d66}
+.hb-ai .hb-arrow{opacity:.9}
+@media(hover:hover){
+  .home-btn:hover{border-color:#ffffff38;box-shadow:0 8px 24px #00000055}
+  .hb-ai:hover{box-shadow:0 12px 32px #7c5cff55}
+}
+
+/* --- textarea de la IA --- */
+#aiPrompt{
+  width:100%;min-height:86px;resize:vertical;
+  padding:12px 14px;border-radius:14px;font-size:15px;line-height:1.5;
+  background:#0d0d18;border:1px solid var(--line);color:var(--txt);outline:none;
+  font-family:inherit;
+}
+#aiPrompt:focus{border-color:var(--acc1);box-shadow:0 0 0 3px #7c5cff33}
+#aiPrompt::placeholder{color:#6d7392}
+
+/* --- filmstrip de escenas IA --- */
+.filmstrip{display:flex;gap:8px;overflow-x:auto;padding:10px 2px 4px;scrollbar-width:none;min-height:64px}
+.filmstrip::-webkit-scrollbar{display:none}
+.film-frame{
+  position:relative;flex:0 0 auto;width:74px;height:74px;border-radius:12px;
+  background:#0d0d18 center/cover;border:2px solid #ffffff22;overflow:hidden;
+}
+.film-frame canvas{width:100%;height:100%;display:block}
+.timeline.notrim .handle,.timeline.notrim .dim{display:none}
+.film-frame.ok{border-color:var(--ok);box-shadow:0 0 12px #4dd9a844}
+.film-frame.loading{display:grid;place-items:center;border-style:dashed;animation:pulse 1.2s ease-in-out infinite}
+.film-frame.loading::after{content:"✨";font-size:20px;animation:spin 1.6s linear infinite;display:block}
+.film-frame .fx{
+  position:absolute;top:2px;right:2px;width:22px;height:22px;border-radius:7px;
+  background:#000a;font-size:12px;display:grid;place-items:center;padding:0;
+}
+@keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
+
+/* --- guardar imagen: vista previa --- */
+#expResultImg{width:100%;border-radius:14px;background:#000;max-height:46vh;object-fit:contain}
+
+/* --- el modal de IA puede ser más alto --- */
+#aiModal .modal-card{max-height:94vh}
+
+/* --- pestañas extra cuando hay pocos elementos --- */
+.ai-row{scroll-snap-type:x proximity}
+.ai-btn{scroll-snap-align:start}
