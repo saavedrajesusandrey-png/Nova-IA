@@ -140,6 +140,29 @@ Recomendado **Chrome / Edge** para exportar video (usa MediaRecorder).
 
 ---
 
+## 📈 Crece · Panel de crecimiento real (app incluida)
+
+En **`sitios/crecer/`** viene **Crece**, una app para medir y hacer crecer tus cuentas de
+YouTube, TikTok, Instagram y Facebook **con datos reales** — sin bots ni seguidores fake.
+
+| Sección | Qué hace |
+|---|---|
+| 📊 **Panel** | Seguidores totales, crecimiento de 7 días, engagement medio, curva de historial y puntaje /100 |
+| 🔗 **Cuentas** | YouTube se conecta con la **API oficial de Google** (gratis): trae suscriptores, vistas y métricas de tus últimos videos |
+| 🎬 **Contenido** | Registro de publicaciones → top, **heatmap de mejor día y hora** y engagement por pieza |
+| 🚀 **Plan** | Meta semanal, racha diaria, plan de 7 días con ideas según tu nicho y reglas que funcionan |
+
+**Para usarla:**
+1. En GitHub Pages: `https://saavedrajesusandrey-png.github.io/Nova-IA/sitios/crecer/`
+2. Con el servidor local: `Iniciar-servidor.bat` → `http://127.0.0.1:8000/sitios/crecer/`
+3. O doble clic en `sitios/crecer/index.html`.
+
+En el celular: toca **📲 Instalar** y la dejas como app (funciona sin internet una vez abierta).
+Tus datos se guardan en el navegador y, con el servidor local, también en
+`sitios/crecer/crece-datos.json`. Guía completa: `sitios/crecer/README.md`.
+
+---
+
 ## 📁 Estructura
 
 ```
@@ -163,6 +186,7 @@ nova-ia/
 ├── server/
 │   └── servidor.py         ← servidor local (solo biblioteca estándar)
 └── sitios/                 ← aquí se guardan tus proyectos (con servidor)
+    └── crecer/             ← 📈 Crece: panel de crecimiento real (PWA)
 ```
 
 No hay dependencias que instalar: todo es HTML, CSS y JavaScript puro + Python estándar.

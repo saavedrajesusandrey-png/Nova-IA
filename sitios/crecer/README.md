@@ -1,5 +1,8 @@
 # 📈 Crece — panel de crecimiento real
 
+> 🌐 **Ábrela ya en el celular:** **https://saavedrajesusandrey-png.github.io/Nova-IA/sitios/crecer/**
+> (toca **📲 Instalar** y déjala como app; o **⬇ Descargar esta app (ZIP)** al final de la página)
+
 Panel para medir y hacer crecer tus cuentas de **YouTube, TikTok, Instagram y Facebook**
 con datos reales. **Sin bots, sin seguidores fake**: analítica, plan y constancia.
 
