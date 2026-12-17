@@ -157,9 +157,13 @@ class Handler(BaseHTTPRequestHandler):
         return self.rfile.read(length)
 
     def log_message(self, fmt, *args):
-        if "/api/" in (args[0] if args else ""):
+        primero = str(args[0]) if args else ""
+        if "/api/" in primero:
             return  # silencio para la API
-        sys.stdout.write("[web] " + (fmt % args) + "\n")
+        try:
+            sys.stdout.write("[web] " + (fmt % args) + "\n")
+        except Exception:
+            pass  # un error de formato no debe tumbar la petición
 
     # ---- CORS ----
     def do_OPTIONS(self):

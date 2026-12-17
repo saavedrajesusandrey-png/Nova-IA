@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0a12">
+<meta name="description" content="Crece: panel de analítica y plan de crecimiento real para YouTube, TikTok, Instagram y Facebook. Sin bots, sin fake.">
+<title>Crece — Tu panel de crecimiento real</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Crece">
+</head>
+<body>
+<div class="glow glow-1"></div>
+<div class="glow glow-2"></div>
+
+<header class="topbar">
+  <div class="marca">
+    <span class="marca-logo" aria-hidden="true">📈</span>
+    <div>
+      <h1>Crece</h1>
+      <p>crecimiento real, sin bots</p>
+    </div>
+  </div>
+  <div class="topbar-acciones">
+    <button class="btn btn-primario" id="btnInstalar" title="Instalar Crece en tu celular">📲 Instalar</button>
+    <button class="btn btn-ghost" id="btnExportar" title="Descargar todos tus datos">⬇ Exportar</button>
+    <button class="btn btn-ghost" id="btnImportar" title="Cargar datos guardados">⬆ Importar</button>
+    <input type="file" id="fileImportar" accept="application/json" hidden>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button class="tab activo" data-tab="panel" role="tab">📊 Panel</button>
+  <button class="tab" data-tab="cuentas" role="tab">🔗 Cuentas</button>
+  <button class="tab" data-tab="contenido" role="tab">🎬 Contenido</button>
+  <button class="tab" data-tab="plan" role="tab">🚀 Plan</button>
+</nav>
+
+<main>
+
+  <!-- ============ PANEL ============ -->
+  <section id="panel" class="vista activa">
+    <div class="saludo">
+      <h2 id="saludoTexto">Hola 👋</h2>
+      <p id="saludoSub">Añade tu primera cuenta para empezar a medir tu crecimiento.</p>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi">
+        <span class="kpi-icono">👥</span>
+        <div><b id="kpiSeguidores">0</b><small>seguidores totales</small></div>
+      </div>
+      <div class="kpi">
+        <span class="kpi-icono">📈</span>
+        <div><b id="kpiCrecimiento">—</b><small>últimos 7 días</small></div>
+      </div>
+      <div class="kpi">
+        <span class="kpi-icono">🎬</span>
+        <div><b id="kpiPosts">0</b><small>publicaciones</small></div>
+      </div>
+      <div class="kpi">
+        <span class="kpi-icono">❤️</span>
+        <div><b id="kpiEngagement">—</b><small>engagement medio</small></div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-titulo">
+          <h3>Curva de crecimiento</h3>
+          <div class="segmented" id="rangoGrafica">
+            <button class="activo" data-rango="30">30d</button>
+            <button data-rango="90">90d</button>
+            <button data-rango="0">todo</button>
+          </div>
+        </div>
+        <div class="grafica-caja">
+          <canvas id="grafica" height="240"></canvas>
+          <p class="vacio" id="graficaVacio">Todavía no hay historial. Pulsa <b>Actualizar</b> en tus cuentas cada día y la curva se dibujará sola.</p>
+        </div>
+        <div class="leyenda" id="leyendaGrafica"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-titulo"><h3>Puntaje Crece</h3><span class="chip" id="scoreNota">—</span></div>
+        <div class="score">
+          <div class="score-anillo" id="scoreAnillo">
+            <span id="scoreValor">0</span><small>/100</small>
+          </div>
+          <ul class="score-detalles" id="scoreDetalles"></ul>
+        </div>
+        <p class="nota" id="scoreConsejo">Registra tu contenido para desbloquear tu puntaje completo.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-titulo"><h3>Tus cuentas</h3><button class="btn btn-mini" data-ir="cuentas">+ Añadir</button></div>
+      <div class="lista-cuentas" id="listaCuentasPanel">
+        <p class="vacio">Sin cuentas todavía. Conecta YouTube con tu clave de la API oficial o registra tus números a mano.</p>
+      </div>
+    </div>
+
+    <div class="card insight-card">
+      <div class="card-titulo"><h3>💡 Qué está funcionando</h3></div>
+      <div id="insightsPanel"><p class="vacio">Añade publicaciones y verás aquí tus mejores horarios, formatos y contenidos.</p></div>
+    </div>
+  </section>
+
+  <!-- ============ CUENTAS ============ -->
+  <section id="cuentas" class="vista">
+    <div class="saludo">
+      <h2>Conecta tus cuentas</h2>
+      <p>YouTube se conecta de verdad con la API oficial (gratis). El resto se registra a mano: tú pones el número real y yo lo mido.</p>
+    </div>
+
+    <div class="grid-2">
+      <div class="card destacado">
+        <div class="card-titulo"><h3>▶️ YouTube — conexión real</h3><span class="chip chip-ok">automático</span></div>
+        <p class="nota">Trae tus suscriptores, vistas y el rendimiento de tus últimos videos directo de Google.</p>
+        <label class="campo">
+          <span>Clave de la API de YouTube</span>
+          <input type="password" id="ytKey" placeholder="AIza..." autocomplete="off">
+          <small>Se guarda solo en tu navegador. Guárdala en <b>Google Cloud → APIs y servicios → Credenciales</b> (YouTube Data API v3, plan gratis).</small>
+        </label>
+        <label class="campo">
+          <span>Tu canal</span>
+          <input type="text" id="ytCanal" placeholder="@tucanal o UC.... (ID del canal)">
+        </label>
+        <div class="fila">
+          <button class="btn btn-primario" id="btnYtConectar">Conectar YouTube</button>
+          <span class="estado" id="ytEstado"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-titulo"><h3>📱 Registro manual</h3><span class="chip">tú pones el dato real</span></div>
+        <p class="nota">Instagram, TikTok y Facebook no dejan leer datos sin una app registrada. Aquí guardas tus números y yo hago la curva, el engagement y el plan.</p>
+        <form id="formCuenta" class="form">
+          <label class="campo">
+            <span>Red</span>
+            <select id="cuentaRed" required>
+              <option value="instagram">Instagram</option>
+              <option value="tiktok">TikTok</option>
+              <option value="facebook">Facebook</option>
+              <option value="youtube">YouTube (manual)</option>
+              <option value="twitch">Twitch</option>
+              <option value="x">X / Twitter</option>
+              <option value="otro">Otra</option>
+            </select>
+          </label>
+          <label class="campo">
+            <span>Usuario</span>
+            <input type="text" id="cuentaUsuario" placeholder="@tusuario" required>
+          </label>
+          <label class="campo">
+            <span>Seguidores ahora</span>
+            <input type="number" id="cuentaSeguidores" min="0" step="1" placeholder="1250" required>
+          </label>
+          <button class="btn btn-primario" type="submit">Guardar cuenta</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-titulo"><h3>Cuentas conectadas</h3></div>
+      <div class="lista-cuentas" id="listaCuentas">
+        <p class="vacio">Ninguna cuenta todavía.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-titulo"><h3>Snapshot de hoy</h3></div>
+      <p class="nota">Guarda el número de seguidores de todas tus cuentas para alimentar la curva. Hazlo una vez al día (a la misma hora) durante 30 días.</p>
+      <button class="btn btn-primario" id="btnSnapshot">📸 Guardar snapshot de hoy</button>
+      <span class="estado" id="snapEstado"></span>
+    </div>
+  </section>
+
+  <!-- ============ CONTENIDO ============ -->
+  <section id="contenido" class="vista">
+    <div class="saludo">
+      <h2>Registro de contenido</h2>
+      <p>Cada publicación que registras se convierte en datos: engagement, mejor hora, mejor día y mejores temas.</p>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-titulo"><h3>➕ Nueva publicación</h3></div>
+        <form id="formPost" class="form">
+          <label class="campo">
+            <span>Cuenta</span>
+            <select id="postCuenta" required></select>
+          </label>
+          <label class="campo">
+            <span>Título / tema</span>
+            <input type="text" id="postTitulo" placeholder="Receta de pasta en 60 segundos" required>
+          </label>
+          <div class="fila-2">
+            <label class="campo"><span>Fecha y hora</span><input type="datetime-local" id="postFecha" required></label>
+            <label class="campo"><span>Formato</span>
+              <select id="postFormato">
+                <option value="short">Short / Reel / TikTok</option>
+                <option value="largo">Video largo</option>
+                <option value="imagen">Imagen / carrusel</option>
+                <option value="historia">Historia</option>
+                <option value="directo">Directo</option>
+              </select>
+            </label>
+          </div>
+          <div class="fila-3">
+            <label class="campo"><span>Vistas</span><input type="number" id="postVistas" min="0" placeholder="15000"></label>
+            <label class="campo"><span>Likes</span><input type="number" id="postLikes" min="0" placeholder="900"></label>
+            <label class="campo"><span>Coment.</span><input type="number" id="postComent" min="0" placeholder="45"></label>
+          </div>
+          <label class="campo"><span>Compartidos</span><input type="number" id="postShares" min="0" placeholder="30"></label>
+          <button class="btn btn-primario" type="submit">Añadir al registro</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-titulo"><h3>🏆 Top publicaciones</h3></div>
+        <div id="topPosts"><p class="vacio">Aún sin publicaciones.</p></div>
+
+        <div class="card-titulo sub"><h3>🗓 Mejor día y hora</h3></div>
+        <div id="heatmapCaja"><p class="vacio">Se llenará con tus publicaciones (mínimo 3).</p></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-titulo">
+        <h3>📚 Todas las publicaciones</h3>
+        <span class="chip" id="postsCount">0</span>
+      </div>
+      <div class="tabla-caja">
+        <table class="tabla" id="tablaPosts">
+          <thead>
+            <tr><th>Fecha</th><th>Cuenta</th><th>Título</th><th>Vistas</th><th>Engagement</th><th></th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="vacio" id="tablaVacio">Sin publicaciones registradas.</p>
+    </div>
+  </section>
+
+  <!-- ============ PLAN ============ -->
+  <section id="plan" class="vista">
+    <div class="saludo">
+      <h2>Tu plan de crecimiento</h2>
+      <p>30 días de acciones concretas. Los bots no existen: esto es lo que sí hace crecer una cuenta.</p>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-titulo"><h3>🎯 Meta semanal</h3></div>
+        <label class="campo">
+          <span>¿Cuántos seguidores quieres ganar por semana?</span>
+          <input type="number" id="metaSemanal" min="1" step="1" value="50">
+        </label>
+        <div class="progreso">
+          <div class="barra"><i id="barraMeta" style="width:0%"></i></div>
+          <b id="metaTexto">0 / 50</b>
+        </div>
+        <p class="nota" id="metaNota">Realista: 1-3% de crecimiento semanal es sano. Más que eso suele ser ruido, no audiencia.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-titulo"><h3>🔥 Racha</h3></div>
+        <div class="racha">
+          <b id="rachaValor">0</b><span>días seguidos</span>
+        </div>
+        <ul class="checklist" id="checklistHoy"></ul>
+        <p class="nota" id="checkNota">Marca al menos 4 de 5 para mantener la racha.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-titulo">
+        <h3>📅 Plan de 7 días — <span id="nichoNombre">tu nicho</span></h3>
+        <div class="fila">
+          <select id="nicho" class="select-mini">
+            <option value="general">General</option>
+            <option value="gaming">Gaming</option>
+            <option value="cocina">Cocina / recetas</option>
+            <option value="fitness">Fitness / salud</option>
+            <option value="musica">Música</option>
+            <option value="humor">Humor / entretenimiento</option>
+            <option value="educacion">Educación</option>
+            <option value="moda">Moda / belleza</option>
+            <option value="tech">Tecnología</option>
+            <option value="viajes">Viajes</option>
+            <option value="negocios">Negocios / finanzas</option>
+          </select>
+          <button class="btn btn-mini" id="btnIdeas">🔄 Otras ideas</button>
+        </div>
+      </div>
+      <div class="plan-dias" id="planDias"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-titulo"><h3>🧭 Reglas que sí funcionan</h3></div>
+      <ol class="reglas" id="reglas"></ol>
+    </div>
+  </section>
+
+</main>
+
+<footer class="pie">
+  <p>Crece — tus datos se guardan en este navegador <b>y, si usas <code>Iniciar-servidor.bat</code>, también en <code>sitios/crecer/crece-datos.json</code></b>. Exporta para tener copia.</p>
+  <p><a class="enlace-descarga" href="crecer.zip" download="crecer.zip">⬇ Descargar esta app (ZIP)</a></p>
+</footer>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

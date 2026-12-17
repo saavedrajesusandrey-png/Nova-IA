@@ -1,0 +1,16 @@
+{
+  "name": "Crece — panel de crecimiento real",
+  "short_name": "Crece",
+  "description": "Mide y haz crecer tus cuentas de YouTube, TikTok, Instagram y Facebook con datos reales. Sin bots.",
+  "lang": "es",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0a0a12",
+  "theme_color": "#0a0a12",
+  "icons": [
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
