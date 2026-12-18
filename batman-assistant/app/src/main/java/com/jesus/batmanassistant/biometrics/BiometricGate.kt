@@ -1,0 +1,77 @@
+package com.jesus.batmanassistant.biometrics
+
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+
+/**
+ * Puerta biométrica: exige huella / rostro o el PIN, patrón o contraseña del
+ * sistema antes de mostrar configuración, historial o la API key.
+ *
+ * Se apoya en FragmentActivity (MainActivity la extiende) para que
+ * BiometricPrompt pueda mostrar su diálogo nativo sobre Compose.
+ */
+class BiometricGate(private val activity: FragmentActivity) {
+
+    private var prompt: BiometricPrompt? = null
+
+    /**
+     * @param onSuccess el dispositivo reconoció al dueño.
+     * @param onError   mensaje amable en español si falla o se cancela.
+     */
+    fun authenticate(onSuccess: () -> Unit, onError: (String) -> Unit) {
+        val manager = BiometricManager.from(activity)
+        val biometricsOk = manager.canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                BiometricManager.Authenticators.BIOMETRIC_STRONG
+        ) == BiometricManager.BIOMETRIC_SUCCESS
+
+        val callback = object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: AuthenticationResult) {
+                onSuccess()
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                onError(
+                    when (errorCode) {
+                        BiometricPrompt.ERROR_USER_CANCELED,
+                        BiometricPrompt.ERROR_NEGATIVE_BUTTON,
+                        BiometricPrompt.ERROR_CANCELED -> "Desbloqueo cancelado."
+                        BiometricPrompt.ERROR_LOCKOUT -> "Demasiados intentos. Esperá 30 segundos."
+                        BiometricPrompt.ERROR_LOCKOUT_PERMANENT -> "Demasiados intentos. Usá el PIN del sistema."
+                        else -> "No se pudo verificar tu identidad."
+                    }
+                )
+            }
+
+            override fun onAuthenticationFailed() {
+                // El sistema muestra su propio mensaje ("No coincide"); no cortamos el flujo.
+            }
+        }
+
+        val newPrompt = BiometricPrompt(
+            activity,
+            ContextCompat.getMainExecutor(activity),
+            callback
+        )
+
+        val info = if (biometricsOk) {
+            BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Batman Assistant")
+                .setSubtitle("Zona reservada al dueño del dispositivo")
+                .setNegativeButtonText("Cancelar")
+                .build()
+        } else {
+            // Sin biométricos configurados: usamos el bloqueo del sistema (PIN/patrón).
+            BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Batman Assistant")
+                .setSubtitle("Ingresá el PIN, patrón o contraseña del teléfono")
+                .setAllowedAuthenticators(BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                .build()
+        }
+
+        prompt = newPrompt
+        newPrompt.authenticate(info)
+    }
+}

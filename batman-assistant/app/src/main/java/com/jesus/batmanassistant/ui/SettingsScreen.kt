@@ -1,0 +1,573 @@
+package com.jesus.batmanassistant.ui
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.jesus.batmanassistant.R
+import com.jesus.batmanassistant.biometrics.BiometricGate
+import com.jesus.batmanassistant.data.CommandLog
+import com.jesus.batmanassistant.data.SecureStore
+import com.jesus.batmanassistant.perms.PermItem
+import com.jesus.batmanassistant.perms.PermissionChecker
+import com.jesus.batmanassistant.service.BatmanOverlayService
+import com.jesus.batmanassistant.ui.theme.BatmanColors
+
+/**
+ * Punto de entrada de la UI: conecta permisos, estado del servicio y las
+ * zonas protegidas con el checklist de la pantalla principal.
+ */
+@Composable
+fun SettingsRoute(activity: FragmentActivity) {
+    var tick by remember { mutableIntStateOf(0) }
+    fun refresh() { tick++ }
+
+    // Vuelve a medir los permisos cada vez que la app vuelve a primer plano
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refresh()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val multiplePermissions = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { refresh() }
+    val singlePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { refresh() }
+    val specialAccess = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { refresh() }
+
+    val items = remember(tick) { PermissionChecker.checklist(activity) }
+
+    fun request(item: PermItem) {
+        val pkg = activity.packageName
+        when (item.id) {
+            "mic" -> singlePermission.launch(Manifest.permission.RECORD_AUDIO)
+            "camera" -> singlePermission.launch(Manifest.permission.CAMERA)
+            "notifications" ->
+                if (Build.VERSION.SDK_INT >= 33) {
+                    singlePermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            "overlay" -> specialAccess.launch(
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$pkg")
+                )
+            )
+            "battery" -> specialAccess.launch(
+                Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:$pkg")
+                )
+            )
+        }
+    }
+
+    val serviceActive by BatmanOverlayService.isActive.collectAsState()
+
+    fun startService() {
+        val intent = Intent(activity, BatmanOverlayService::class.java)
+            .setAction(BatmanOverlayService.ACTION_START)
+        androidx.core.content.ContextCompat.startForegroundService(activity, intent)
+    }
+
+    fun stopService() {
+        activity.stopService(Intent(activity, BatmanOverlayService::class.java))
+    }
+
+    fun testOverlay() {
+        val intent = Intent(activity, BatmanOverlayService::class.java)
+            .setAction(BatmanOverlayService.ACTION_TEST)
+        androidx.core.content.ContextCompat.startForegroundService(activity, intent)
+    }
+
+    SettingsScreen(
+        items = items,
+        serviceActive = serviceActive,
+        onToggleService = { on -> if (on) startService() else stopService() },
+        onTestOverlay = ::testOverlay,
+        onRequestPermission = ::request,
+        activity = activity
+    )
+}
+
+// --------------------------------------------------------------------- pantalla
+@Composable
+private fun SettingsScreen(
+    items: List<PermItem>,
+    serviceActive: Boolean,
+    onToggleService: (Boolean) -> Unit,
+    onTestOverlay: () -> Unit,
+    onRequestPermission: (PermItem) -> Unit,
+    activity: FragmentActivity
+) {
+    var warning by remember { mutableStateOf<String?>(null) }
+    val missing = items.filterNot { it.granted }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BatmanColors.Background)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Header()
+
+        // ---------------------------------------------------- estado
+        Card(
+            colors = CardDefaults.cardColors(containerColor = BatmanColors.Card),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Servicio «Oye Batman»",
+                        color = BatmanColors.TextPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 16.sp
+                    )
+                    Text(
+                        text = if (serviceActive) "Escuchando la palabra clave…" else "Apagado",
+                        color = if (serviceActive) BatmanColors.Accent
+                        else BatmanColors.TextSecondary,
+                        fontSize = 13.sp
+                    )
+                }
+                Switch(
+                    checked = serviceActive,
+                    onCheckedChange = { on ->
+                        if (on && missing.isNotEmpty()) {
+                            warning = "Faltan permisos: " +
+                                missing.joinToString(", ") { it.label }
+                        } else {
+                            warning = null
+                            onToggleService(on)
+                        }
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = BatmanColors.Accent,
+                        checkedThumbColor = Color(0xFF141414)
+                    )
+                )
+            }
+        }
+
+        warning?.let {
+            Text(it, color = BatmanColors.Danger, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+
+        // ---------------------------------------------------- checklist
+        Card(
+            colors = CardDefaults.cardColors(containerColor = BatmanColors.Card),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                SectionTitle("Permisos necesarios")
+                Spacer(Modifier.height(10.dp))
+                items.forEachIndexed { index, item ->
+                    if (index > 0) HorizontalDivider(
+                        color = BatmanColors.Border,
+                        modifier = Modifier.padding(vertical = 6.dp)
+                    )
+                    PermissionRow(item = item, onRequest = { onRequestPermission(item) })
+                }
+            }
+        }
+
+        // ---------------------------------------------------- acciones
+        Button(
+            onClick = {
+                if (serviceActive) {
+                    onToggleService(false)
+                } else if (missing.isNotEmpty()) {
+                    warning = "Otorgá primero: " + missing.joinToString(", ") { it.label }
+                } else {
+                    warning = null
+                    onToggleService(true)
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (serviceActive) BatmanColors.Card else BatmanColors.Accent,
+                contentColor = if (serviceActive) BatmanColors.TextPrimary else Color(0xFF141414)
+            )
+        ) {
+            Icon(
+                imageVector = if (serviceActive) Icons.Default.Stop else Icons.Default.PlayArrow,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = if (serviceActive) "Detener servicio"
+                else "Activar servicio Oye Batman",
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        OutlinedButton(
+            onClick = onTestOverlay,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, BatmanColors.AccentDim),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = BatmanColors.Accent)
+        ) {
+            Text("Probar overlay ahora", fontWeight = FontWeight.SemiBold)
+        }
+
+        // ---------------------------------------------------- zonas protegidas
+        SensitiveSections(activity = activity)
+
+        // ---------------------------------------------------- nota
+        Text(
+            text = "Uso personal en tu dispositivo · sin telemetría, sin anuncios " +
+                "y sin cuentas. Todo (voz, historial y clave) se queda en el teléfono.",
+            color = BatmanColors.TextSecondary,
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+// ------------------------------------------------------------------ componentes
+@Composable
+private fun Header() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Image(
+            painter = painterResource(R.drawable.ic_bat_emblem),
+            contentDescription = null,
+            modifier = Modifier.size(46.dp)
+        )
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(
+                text = "BATMAN ASSISTENT",
+                color = BatmanColors.TextPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 20.sp,
+                letterSpacing = 2.sp
+            )
+            Text(
+                text = "Asistente personal · Señor Jesús",
+                color = BatmanColors.Accent,
+                fontSize = 12.sp,
+                letterSpacing = 1.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text = text.uppercase(),
+        color = BatmanColors.TextSecondary,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.5.sp
+    )
+}
+
+@Composable
+private fun PermissionRow(item: PermItem, onRequest: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = if (item.granted) Icons.Default.Check else Icons.Default.Close,
+            contentDescription = null,
+            tint = if (item.granted) BatmanColors.Accent else BatmanColors.TextSecondary,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = item.label,
+                color = BatmanColors.TextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = item.detail,
+                color = BatmanColors.TextSecondary,
+                fontSize = 11.5.sp,
+                lineHeight = 15.sp
+            )
+        }
+        if (!item.granted) {
+            TextButton(onClick = onRequest) {
+                Text("Otorgar", color = BatmanColors.Accent, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+// --------------------------------------------------- zonas protegidas (biometría)
+@Composable
+private fun SensitiveSections(activity: FragmentActivity) {
+    val gate = remember { BiometricGate(activity) }
+    val secure = remember { SecureStore(activity) }
+
+    var showLog by remember { mutableStateOf(false) }
+    var logUnlocked by remember { mutableStateOf(false) }
+    var keyUnlocked by remember { mutableStateOf(false) }
+    var keyDialog by remember { mutableStateOf(false) }
+    var apiKey by remember { mutableStateOf("") }
+    var gateError by remember { mutableStateOf<String?>(null) }
+    var logVersion by remember { mutableIntStateOf(0) }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = BatmanColors.Card),
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.Lock,
+                    contentDescription = null,
+                    tint = BatmanColors.Accent,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                SectionTitle("Zona protegida por huella / PIN")
+            }
+
+            TextButton(
+                onClick = {
+                    gate.authenticate(
+                        onSuccess = {
+                            gateError = null
+                            logUnlocked = true
+                            showLog = true
+                            logVersion++
+                        },
+                        onError = { gateError = it }
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (logUnlocked) "Ocultar historial de órdenes"
+                    else "Ver historial de órdenes",
+                    color = BatmanColors.TextPrimary,
+                    fontSize = 14.sp
+                )
+            }
+
+            TextButton(
+                onClick = {
+                    gate.authenticate(
+                        onSuccess = {
+                            gateError = null
+                            keyUnlocked = true
+                            apiKey = secure.brainKey()
+                            keyDialog = true
+                        },
+                        onError = { gateError = it }
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (secure.hasBrainKey()) "Editar clave de búsqueda (Gemini)"
+                    else "Agregar clave de búsqueda (Gemini)",
+                    color = BatmanColors.TextPrimary,
+                    fontSize = 14.sp
+                )
+            }
+
+            gateError?.let {
+                Text(it, color = BatmanColors.Danger, fontSize = 12.sp)
+            }
+
+            if (showLog && logUnlocked) {
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider(color = BatmanColors.Border)
+                Spacer(Modifier.height(8.dp))
+                LogList(version = logVersion)
+                TextButton(
+                    onClick = {
+                        CommandLog.clear(activity)
+                        logVersion++
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = null,
+                        tint = BatmanColors.Danger,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Borrar historial", color = BatmanColors.Danger, fontSize = 13.sp)
+                }
+            }
+        }
+    }
+
+    if (keyDialog && keyUnlocked) {
+        AlertDialog(
+            onDismissRequest = { keyDialog = false },
+            containerColor = BatmanColors.Card,
+            title = { Text("Clave de búsqueda (Gemini)", color = BatmanColors.TextPrimary) },
+            text = {
+                Column {
+                    Text(
+                        text = "Se guarda cifrada en tu teléfono. Si la dejás vacía se " +
+                            "usa la de local.properties (BuildConfig).",
+                        color = BatmanColors.TextSecondary,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = apiKey,
+                        onValueChange = { apiKey = it },
+                        singleLine = true,
+                        placeholder = { Text("AIza…", color = BatmanColors.TextSecondary) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = BatmanColors.TextPrimary,
+                            unfocusedTextColor = BatmanColors.TextPrimary,
+                            focusedBorderColor = BatmanColors.Accent,
+                            unfocusedBorderColor = BatmanColors.Border
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    secure.saveBrainKey(apiKey)
+                    keyDialog = false
+                }) { Text("Guardar", color = BatmanColors.Accent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { keyDialog = false }) {
+                    Text("Cancelar", color = BatmanColors.TextSecondary)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun LogList(version: Int) {
+    val context = LocalContext.current
+    val entries = remember(version) { CommandLog.read(context) }
+
+    if (entries.isEmpty()) {
+        Text(
+            text = "Todavía no hay órdenes registradas.",
+            color = BatmanColors.TextSecondary,
+            fontSize = 13.sp
+        )
+        return
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        entries.take(20).forEach { entry ->
+            Column {
+                Text(
+                    text = entry.command,
+                    color = BatmanColors.TextPrimary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = entry.response,
+                    color = BatmanColors.Accent,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+                Text(
+                    text = entry.hour,
+                    color = BatmanColors.TextSecondary,
+                    fontSize = 11.sp
+                )
+            }
+        }
+    }
+}
+

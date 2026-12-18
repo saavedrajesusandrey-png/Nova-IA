@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Vista previa — Batman Assistant (configuración)</title>
+<style>
+  :root{
+    --bg:#070709; --card:#121217; --accent:#F5C518; --accent-dim:#8A7220;
+    --text:#EDEDF2; --muted:#8B8B97; --border:#22222B; --danger:#E06C6C;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:#000; font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;
+    display:flex; justify-content:center; padding:24px 12px;
+  }
+  .phone{
+    width:390px; min-height:844px; background:var(--bg); border-radius:34px;
+    overflow:hidden; box-shadow:0 0 0 1px #1b1b1b, 0 30px 80px rgba(0,0,0,.8);
+    padding:26px 18px 30px; color:var(--text);
+  }
+  .head{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+  .head svg{width:46px;height:46px}
+  .brand{font-size:20px;font-weight:700;letter-spacing:2px}
+  .sub{font-size:12px;color:var(--accent);letter-spacing:1px;margin-top:2px}
+  .card{background:var(--card);border-radius:18px;padding:16px;margin-bottom:14px}
+  .row{display:flex;align-items:center;gap:10px}
+  .grow{flex:1}
+  .title{font-size:16px;font-weight:600}
+  .status-on{font-size:13px;color:var(--accent);margin-top:3px}
+  .status-off{font-size:13px;color:var(--muted);margin-top:3px}
+  .switch{width:50px;height:28px;border-radius:999px;background:var(--accent);position:relative}
+  .switch::after{content:"";position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;background:#141414}
+  .sec{font-size:11px;font-weight:700;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase}
+  .perm{display:flex;align-items:flex-start;gap:10px;padding:9px 0;border-top:1px solid var(--border)}
+  .perm:first-of-type{border-top:none}
+  .perm .ic{width:18px;height:18px;flex:none;margin-top:2px}
+  .perm b{font-size:14px;font-weight:500;display:block}
+  .perm span{font-size:11.5px;color:var(--muted);line-height:15px;display:block}
+  .grant{font-size:13px;color:var(--accent);margin-left:auto;white-space:nowrap;padding-top:2px}
+  .btn{display:flex;align-items:center;justify-content:center;gap:8px;height:52px;border-radius:16px;font-size:15px;font-weight:600}
+  .btn-gold{background:var(--accent);color:#141414}
+  .btn-out{border:1px solid var(--accent-dim);color:var(--accent);background:transparent}
+  .lock-row{display:flex;align-items:center;gap:8px}
+  .lock-row .lk{width:16px;height:16px;color:var(--accent)}
+  .zrow{font-size:14px;color:var(--text);padding:9px 0}
+  .note{font-size:12px;color:var(--muted);line-height:17px;padding:0 4px}
+  .err{font-size:13px;color:var(--danger)}
+</style>
+</head>
+<body>
+<div class="phone">
+
+  <div class="head">
+    <svg viewBox="0 0 48 48"><path fill="#F5C518" d="M2,29.4 L15,19.5 L10.2,10.0 L22.8,18.2 L24,7.0 L25.2,18.2 L37.8,10.0 L33,19.5 L46,29.4 L34.4,27.8 L24,38.4 L13.6,27.8 Z"/></svg>
+    <div>
+      <div class="brand">BATMAN ASSISTENT</div>
+      <div class="sub">Asistente personal · Señor Jesús</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div class="grow">
+        <div class="title">Servicio «Oye Batman»</div>
+        <div class="status-on">Escuchando la palabra clave…</div>
+      </div>
+      <div class="switch"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="sec">Permisos necesarios</div>
+    <div style="height:8px"></div>
+
+    <div class="perm">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#F5C518" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.6 10 17.1 18.6 7.4"/></svg>
+      <div><b>Micrófono</b><span>Escuchar «Oye Batman» y tus órdenes</span></div>
+    </div>
+    <div class="perm">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#F5C518" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.6 10 17.1 18.6 7.4"/></svg>
+      <div><b>Superpuesta sobre otras apps</b><span>Mostrar el círculo flotante encima de cualquier pantalla</span></div>
+    </div>
+    <div class="perm">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#F5C518" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.6 10 17.1 18.6 7.4"/></svg>
+      <div><b>Notificaciones</b><span>Mantener el servicio en primer plano visible</span></div>
+    </div>
+    <div class="perm">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#F5C518" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.6 10 17.1 18.6 7.4"/></svg>
+      <div><b>Ignorar optimización de batería</b><span>Que el sistema no mate la escucha en segundo plano</span></div>
+    </div>
+    <div class="perm">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#8B8B97" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      <div><b>Cámara (linterna)</b><span>Encender y apagar la linterna por voz</span></div>
+      <div class="grant">Otorgar</div>
+    </div>
+  </div>
+
+  <div class="btn btn-gold" style="margin-bottom:12px">▶ &nbsp;Detener servicio</div>
+  <div class="btn btn-out" style="margin-bottom:14px">Probar overlay ahora</div>
+
+  <div class="card">
+    <div class="lock-row">
+      <svg class="lk" viewBox="0 0 24 24" fill="none" stroke="#F5C518" stroke-width="1.7"><rect x="5" y="10.5" width="14" height="10" rx="3.2"/><path d="M8.3 10.5V7.9a3.7 3.7 0 0 1 7.4 0v2.6"/></svg>
+      <div class="sec">Zona protegida por huella / PIN</div>
+    </div>
+    <div class="zrow">Ver historial de órdenes</div>
+    <div class="zrow" style="border-top:1px solid var(--border)">Agregar clave de búsqueda (Gemini)</div>
+  </div>
+
+  <div class="note">Uso personal en tu dispositivo · sin telemetría, sin anuncios y sin cuentas. Todo (voz, historial y clave) se queda en el teléfono.</div>
+</div>
+</body>
+</html>

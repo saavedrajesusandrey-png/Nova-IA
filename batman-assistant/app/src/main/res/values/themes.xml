@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tema base: sin ActionBar, fondo oscuro. La UI real es Jetpack Compose. -->
+    <style name="Theme.BatmanAssistant" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/batman_bg</item>
+        <item name="android:statusBarColor">@color/batman_bg</item>
+        <item name="android:navigationBarColor">@color/batman_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorAccent">@color/batman_accent</item>
+    </style>
+</resources>

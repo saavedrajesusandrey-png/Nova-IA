@@ -1,0 +1,333 @@
+package com.jesus.batmanassistant.service
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.graphics.PixelFormat
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.provider.Settings
+import android.util.Log
+import android.view.Gravity
+import android.view.WindowManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import com.jesus.batmanassistant.R
+import com.jesus.batmanassistant.brain.AssistantBrainClient
+import com.jesus.batmanassistant.brain.CommandRouter
+import com.jesus.batmanassistant.data.CommandLog
+import com.jesus.batmanassistant.data.SecureStore
+import com.jesus.batmanassistant.overlay.BatCircleView
+import com.jesus.batmanassistant.overlay.CircleMode
+import com.jesus.batmanassistant.voice.SpeechEngine
+import com.jesus.batmanassistant.voice.VoiceEngine
+import com.jesus.batmanassistant.wake.SpeechWakeWordEngine
+import com.jesus.batmanassistant.wake.WakeWordEngine
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/**
+ * Servicio en primer plano que:
+ *  1. Muestra el círculo flotante sobre cualquier app (WindowManager).
+ *  2. Escucha la palabra clave «Oye Batman» ([WakeWordEngine]).
+ *  3. Saluda en voz alta **y solo al terminar de hablar** abre el micrófono.
+ *  4. Transcribe la orden, la manda al [CommandRouter] y lee la respuesta.
+ *
+ * Cadena estricta:  TTS(saludo) → onDone → STT(orden) → Router → TTS(respuesta)
+ */
+class BatmanOverlayService : android.app.Service() {
+
+    companion object {
+        private const val TAG = "BatmanOverlay"
+        private const val CHANNEL_ID = "batman_assistant"
+        private const val NOTIF_ID = 47
+
+        const val ACTION_START = "com.jesus.batmanassistant.START"
+        const val ACTION_TEST = "com.jesus.batmanassistant.TEST"
+        const val ACTION_STOP = "com.jesus.batmanassistant.STOP"
+
+        /** Saludo exacto que debe decir la app. */
+        const val GREETING = "¿En qué le puedo ayudar, señor Jesús?"
+
+        /** Estado observable por la pantalla de configuración. */
+        val isActive = MutableStateFlow(false)
+    }
+
+    private lateinit var windowManager: WindowManager
+    private var circle: BatCircleView? = null
+
+    private lateinit var voice: VoiceEngine
+    private lateinit var speech: SpeechEngine
+    private lateinit var wake: WakeWordEngine
+    private lateinit var router: CommandRouter
+    private lateinit var secure: SecureStore
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var busy = false   // evita encadenar dos activaciones a la vez
+
+    // ------------------------------------------------------------------ ciclo
+    override fun onCreate() {
+        super.onCreate()
+        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        secure = SecureStore(this)
+
+        val brain = AssistantBrainClient(apiKeyProvider = { secure.brainKey() })
+        router = CommandRouter(this, brain)
+        voice = VoiceEngine(this)
+        speech = SpeechEngine(this)
+        wake = SpeechWakeWordEngine(this)   // fallback sin API key; ver WakeWordEngine
+
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Permiso de superposición estrictamente necesario para dibujar el círculo
+        if (!Settings.canDrawOverlays(this)) {
+            Log.w(TAG, "Sin permiso de superposición: se detiene el servicio")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_TEST -> {
+                startAsForeground()
+                showCircle()
+                activate("prueba manual")
+            }
+            else -> {   // ACTION_START o reinicio del sistema (intent nulo)
+                startAsForeground()
+                showCircle()
+                startWakeWord()
+            }
+        }
+        return START_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        isActive.value = false
+        busy = false
+        mainHandler.removeCallbacksAndMessages(null)
+
+        try {
+            wake.stop()
+        } catch (_: Throwable) {
+        }
+        speech.destroy()
+        voice.shutdown()
+
+        circle?.let {
+            try {
+                windowManager.removeView(it)
+            } catch (_: Throwable) {
+            }
+        }
+        circle = null
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    // -------------------------------------------------- servicio en 1er plano
+    private fun startAsForeground() {
+        val notification = buildNotification()
+        val micGranted = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+
+        try {
+            when {
+                Build.VERSION.SDK_INT >= 34 -> {
+                    val type = if (micGranted) {
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                    } else {
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                    }
+                    ServiceCompat.startForeground(this, NOTIF_ID, notification, type)
+                }
+                Build.VERSION.SDK_INT >= 29 && micGranted -> {
+                    ServiceCompat.startForeground(
+                        this, NOTIF_ID, notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                    )
+                }
+                else -> {
+                    @Suppress("DEPRECATION")
+                    startForeground(NOTIF_ID, notification)
+                }
+            }
+            isActive.value = true
+        } catch (t: Throwable) {
+            Log.e(TAG, "No se pudo iniciar en primer plano", t)
+            stopSelf()
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        val stopIntent = PendingIntent.getService(
+            this, 1,
+            Intent(this, BatmanOverlayService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val testIntent = PendingIntent.getService(
+            this, 2,
+            Intent(this, BatmanOverlayService::class.java).setAction(ACTION_TEST),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle(getString(R.string.notif_title))
+            .setContentText(getString(R.string.notif_text))
+            .setColor(ContextCompat.getColor(this, R.color.batman_accent))
+            .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .addAction(0, getString(R.string.notif_action_test), testIntent)
+            .addAction(0, getString(R.string.notif_action_stop), stopIntent)
+            .build()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT < 26) return
+        val manager = getSystemService(NotificationManager::class.java)
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            getString(R.string.channel_name),
+            NotificationManager.IMPORTANCE_LOW
+        ).apply { description = getString(R.string.channel_desc) }
+        manager.createNotificationChannel(channel)
+    }
+
+    // ------------------------------------------------------------ círculo
+    private fun showCircle() {
+        if (circle != null) return
+
+        val view = BatCircleView(this)
+        view.onClose = { stopSelf() }
+        view.onTrigger = { activate("toque en el círculo") }
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            x = 0
+            y = 0
+            // El propio BatCircleView deja un margen inferior interno (bottomInset)
+        }
+
+        try {
+            windowManager.addView(view, params)
+            circle = view
+        } catch (t: Throwable) {
+            Log.e(TAG, "No se pudo agregar el círculo", t)
+            stopSelf()
+        }
+    }
+
+    // ------------------------------------------------- flujo voz completo
+    private fun startWakeWord() {
+        if (busy) return
+        circle?.setMode(CircleMode.IDLE)
+        wake.stop()
+        wake.start { activate("palabra clave «Oye Batman»") }
+    }
+
+    /**
+     * Activación central: saluda → **al terminar de hablar** escucha →
+     * procesa → responde → vuelve a escuchar la palabra clave.
+     */
+    private fun activate(reason: String) {
+        if (busy) return
+        busy = true
+        Log.i(TAG, "Activado por: $reason")
+
+        wake.stop()          // libera el micrófono para el TTS/STT
+        vibrateOnce()
+        circle?.setLevel(0f)
+        circle?.setMode(CircleMode.SPEAKING)
+
+        voice.speak(GREETING) {
+            // onDone: el saludo terminó → AHORA sí abrimos el micrófono
+            circle?.setMode(CircleMode.LISTENING)
+            speech.listen(
+                onResult = { text -> handleCommand(text) },
+                onError = { message ->
+                    circle?.setMode(CircleMode.SPEAKING)
+                    voice.speak(message) { resumeListening() }
+                },
+                onRms = { rms -> circle?.setLevel(rms) }
+            )
+        }
+    }
+
+    private fun handleCommand(text: String) {
+        Log.i(TAG, "Orden: $text")
+        scope.launch {
+            val result = router.route(text)          // locales + Gemini/búsqueda
+            CommandLog.add(this@BatmanOverlayService, text, result.spoken)
+
+            circle?.setLevel(0f)
+            circle?.setMode(CircleMode.SPEAKING)
+            voice.speak(result.spoken) {
+                if (result.stopService) {
+                    stopSelf()
+                } else {
+                    resumeListening()
+                }
+            }
+        }
+    }
+
+    private fun resumeListening() {
+        busy = false
+        circle?.setMode(CircleMode.IDLE)
+        startWakeWord()
+    }
+
+    // ------------------------------------------------------------- extras
+    private fun vibrateOnce() {
+        try {
+            val vibrator = if (Build.VERSION.SDK_INT >= 31) {
+                val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                vm?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            } ?: return
+
+            if (Build.VERSION.SDK_INT >= 26) {
+                vibrator.vibrate(VibrationEffect.createOneShot(45, VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(45)
+            }
+        } catch (t: Throwable) {
+            // Los teléfonos sin vibrador no deben romper el flujo.
+        }
+    }
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="batman_bg">#070709</color>
+    <color name="batman_card">#121217</color>
+    <color name="batman_accent">#F5C518</color>
+    <color name="batman_on_dark">#EDEDF2</color>
+</resources>
