@@ -80,6 +80,8 @@ class SpeechWakeWordEngine(
         recognizer = r
 
         r.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) = Unit
+
             override fun onPartialResults(partialResults: Bundle?) =
                 checkForKeyword(partialResults, onWake)
 

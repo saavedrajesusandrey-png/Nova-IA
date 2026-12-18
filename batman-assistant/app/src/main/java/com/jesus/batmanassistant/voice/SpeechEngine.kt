@@ -43,6 +43,8 @@ class SpeechEngine(private val context: Context) {
         val r = SpeechRecognizer.createSpeechRecognizer(context)
         recognizer = r
         r.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) = Unit
+
             override fun onResults(results: Bundle?) {
                 val text = results
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
@@ -121,8 +123,7 @@ class SpeechEngine(private val context: Context) {
         SpeechRecognizer.ERROR_AUDIO -> "No pude usar el micrófono, señor."
         SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
             "El reconocedor está ocupado. Repita, por favor."
-        SpeechRecognizer.ERROR_SERVER, SpeechRecognizer.ERROR_SERVER_CONNECT ->
-            "El servicio de voz no respondió. Repita, por favor."
+        SpeechRecognizer.ERROR_SERVER -> "El servicio de voz no respondió. Repita, por favor."
         else -> "No lo escuché bien, señor. Repita, por favor."
     }
 

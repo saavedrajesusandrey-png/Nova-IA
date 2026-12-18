@@ -49,8 +49,8 @@ class VoiceEngine(context: Context) {
                     }
                 }
 
-                engine.pitch = pitch
-                engine.speechRate = speechRate
+                engine.setPitch(pitch)
+                engine.setSpeechRate(speechRate)
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
                         main.post { onSpeakingChanged?.invoke(true) }
