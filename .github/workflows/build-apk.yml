@@ -51,7 +51,7 @@ jobs:
         run: |
           set -o pipefail
           if ! gradle assembleDebug --no-daemon 2>&1 | tee build.log; then
-            ERR=$(grep -E "^e: |error:|What went wrong|Could not|Caused by" build.log | head -15 | tr '\n' ' ¦ ')
+            ERR=$(grep -E "^e: |error:|What went wrong|Could not|Caused by|FAILURE" build.log | head -60 | tr '\n' ' ¦ ')
             echo "::error title=Build falló::${ERR:-sin detalle; ver build.log en el artefacto}"
             exit 1
           fi

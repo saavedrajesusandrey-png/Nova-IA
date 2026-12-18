@@ -28,7 +28,7 @@ class BiometricGate(private val activity: FragmentActivity) {
         ) == BiometricManager.BIOMETRIC_SUCCESS
 
         val callback = object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: AuthenticationResult) {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 onSuccess()
             }
 

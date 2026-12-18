@@ -3,9 +3,11 @@ package com.jesus.batmanassistant.brain
 import android.app.AlarmClock
 import android.content.Context
 import android.content.Intent
+import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
+import android.provider.AlarmClock
 import android.view.KeyEvent
 import java.text.Normalizer
 import java.text.SimpleDateFormat
@@ -97,7 +99,9 @@ class CommandRouter(
 
         return try {
             val cm = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-            val cameraId = cm.cameraIdList.firstOrNull { cm.getCameraInfo(it).flashInfoAvailable }
+            val cameraId = cm.cameraIdList.firstOrNull {
+                cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            }
                 ?: return Result("Este teléfono no tiene linterna, señor.")
             cm.setTorchMode(cameraId, target)
             torchOn = target
