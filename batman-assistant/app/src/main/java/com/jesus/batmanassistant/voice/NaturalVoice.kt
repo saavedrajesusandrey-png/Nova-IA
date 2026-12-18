@@ -122,10 +122,10 @@ class NaturalVoice(
                         mp.release()
                     } catch (_: Throwable) {
                     }
-                    return@setOnPrepared
+                } else {
+                    main.post { onSpeaking(true) }
+                    mp.start()
                 }
-                main.post { onSpeaking(true) }
-                mp.start()
             }
             m.setOnCompletionListener { mp ->
                 safeRelease(mp, file)
@@ -180,16 +180,17 @@ class NaturalVoice(
                         mp.release()
                     } catch (_: Throwable) {
                     }
-                    return@setOnPrepared
+                } else {
+                    main.post { onSpeaking(true) }
+                    mp.start()
                 }
-                main.post { onSpeaking(true) }
-                mp.start()
             }
             m.setOnCompletionListener { mp ->
                 safeRelease(mp, null)
-                if (gen != generation) return@setOnCompletionListener
-                main.post { onSpeaking(false) }
-                playChunks(chunks, index + 1, true, onSpeaking, onDone, onFallback, gen)
+                if (gen == generation) {
+                    main.post { onSpeaking(false) }
+                    playChunks(chunks, index + 1, true, onSpeaking, onDone, onFallback, gen)
+                }
             }
             m.setOnErrorListener { mp, _, _ ->
                 safeRelease(mp, null)
@@ -249,7 +250,7 @@ class NaturalVoice(
         val request = Request.Builder()
             .url(GEMINI_TTS_URL)
             .addHeader("x-goog-api-key", key)
-            .post(body.toString().toRequestBody(JSON_TYPE))
+            .post(body.toString().toRequestBody(JSON_TYPE.toMediaType()))
             .build()
 
         client.newCall(request).execute().use { response ->
