@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import com.jesus.batmanassistant.data.AppPrefs
 import java.util.Locale
 
 /**
@@ -19,7 +20,10 @@ import java.util.Locale
  * `VoicePort` con `speak(text, onDone)` y reemplazá esta clase; el resto de
  * la app no cambia.
  */
-class VoiceEngine(context: Context) {
+class VoiceEngine(
+    context: Context,
+    brainKey: () -> String = { "" }
+) {
 
     /** pitch grave (0.85) y ritmo pausado (0.98) según el tono pedido. */
     var pitch: Float = 0.85f
@@ -27,6 +31,9 @@ class VoiceEngine(context: Context) {
 
     /** true mientras el asistente está hablando (para animar el círculo). */
     var onSpeakingChanged: ((Boolean) -> Unit)? = null
+
+    private val prefs = AppPrefs(context)
+    private val natural = NaturalVoice(context, brainKey)
 
     private val main = Handler(Looper.getMainLooper())
     private var tts: TextToSpeech? = null
@@ -86,8 +93,22 @@ class VoiceEngine(context: Context) {
         }
     }
 
-    /** Habla [text] y ejecuta [onDone] al terminar (o de forma inmediata si no hay voz). */
+    /** Habla [text] con la mejor voz disponible (humana por nube o del sistema). */
     fun speak(text: String, onDone: (() -> Unit)? = null) {
+        if (prefs.humanVoice) {
+            natural.play(
+                text = text,
+                onSpeaking = { speaking -> onSpeakingChanged?.invoke(speaking) },
+                onDone = { onDone?.invoke() },
+                onFallback = { systemSpeak(text, onDone) }
+            )
+        } else {
+            systemSpeak(text, onDone)
+        }
+    }
+
+    /** Voz del sistema (TTS local): respaldo cuando no hay internet/clave. */
+    private fun systemSpeak(text: String, onDone: (() -> Unit)? = null) {
         if (unavailable) {
             // Simulamos la duración para respetar el encadenamiento del flujo.
             main.postDelayed({ onDone?.invoke() }, 700L)
@@ -111,6 +132,7 @@ class VoiceEngine(context: Context) {
     fun isSpeaking(): Boolean = tts?.isSpeaking == true
 
     fun shutdown() {
+        natural.release()
         try {
             tts?.stop()
             tts?.shutdown()

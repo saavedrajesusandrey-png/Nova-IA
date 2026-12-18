@@ -9,6 +9,19 @@ saludo en voz alta, escucha, acción real o búsqueda en vivo.
 
 ---
 
+## ✨ Novedades (v1.1)
+
+- 🗣️ **Voz humana**: Gemini TTS (si hay clave) → Google Translate TTS (gratis,
+  sin clave) → voz del sistema. Nada de frases robóticas por defecto.
+- 🎧 **Escucha siempre activa**: modelo **Vosk offline** (39 MB, se descarga una
+  sola vez) — decí «Oye Batman» con el celular en el bolsillo y la pantalla
+  apagada, sin tocarlo.
+- 💬 **Saludos nuevos e interactivos**: cambian según la hora (mañana/tarde/noche)
+  y siempre invitan a dar una orden.
+- ⚙️ En la app: switch **«Voz humana (nube)»** y estado del motor de escucha.
+
+---
+
 ## ⬇️ Descargar APK en tu teléfono
 
 **[Tocá aquí para descargar Batman-Assistant.apk](https://github.com/saavedrajesusandrey-png/Nova-IA/releases/latest/download/Batman-Assistant.apk)**
@@ -78,10 +91,13 @@ círculo sin activar la escucha).
 
 ## 🎙️ Cómo se usa
 
-1. Decí **«Oye Batman»** (o tocá el círculo para una prueba rápida).
-2. La app saluda exactamente: **«¿En qué le puedo ayudar, señor Jesús?»**
+1. Decí **«Oye Batman»** (funciona con el celular en el bolsillo; o tocá el
+   círculo para una prueba rápida).
+2. La app saluda con una frase **nueva y variada** según la hora, por ejemplo:
+   *«Buenas tardes, señor Jesús. Estoy a sus órdenes. Dígame.»*
 3. **Solo cuando termina de hablar** abre el micrófono (`UtteranceProgressListener.onDone`).
-4. Decí la orden → se ejecuta o se responde en voz alta (2-3 oraciones).
+4. Decí la orden → se ejecuta o se responde en voz alta (2-3 oraciones) con la
+   **voz humana** de la nube.
 
 Ejemplos de órdenes:
 
@@ -109,11 +125,16 @@ app/src/main/java/com/jesus/batmanassistant/
 ├── service/BatmanOverlayService.kt ← ForegroundService (microphone|specialUse) + flujo TTS→STT→Router→TTS
 ├── overlay/BatCircleView.kt        ← círculo con WindowManager (TYPE_APPLICATION_OVERLAY), onda radial reactiva
 ├── wake/WakeWordEngine.kt          ← interfaz limpia + fallback «Oye Batman» con SpeechRecognizer
-├── voice/VoiceEngine.kt            ← TTS es-CO/es-ES, pitch 0.85, rate 0.98, onDone fiable
+├── wake/VoskWakeWordEngine.kt      ← escucha offline con Vosk (pantalla apagada, sin datos)
+├── wake/VoskModel.kt               ← descarga/carga del modelo español (39 MB, una vez)
+├── voice/VoiceEngine.kt            ← orquesta voz humana + TTS del sistema, onDone fiable
+├── voice/NaturalVoice.kt           ← Gemini TTS → Google Translate TTS → respaldo
+├── voice/Greetings.kt              ← saludos variados por hora del día
 ├── voice/SpeechEngine.kt           ← STT es-CO con fallback es-ES + nivel de voz (RMS)
 ├── brain/CommandRouter.kt          ← intents locales: apps, alarmas, llamadas, música, linterna…
 ├── brain/AssistantBrainClient.kt   ← OkHttp + Gemini con Google Search Grounding (2-3 oraciones)
 ├── data/SecureStore.kt             ← API key cifrada (EncryptedSharedPreferences) → BuildConfig
+├── data/AppPrefs.kt                ← preferencias (voz humana on/off)
 ├── data/CommandLog.kt              ← historial local de órdenes
 ├── biometrics/BiometricGate.kt     ← BiometricPrompt (huella/rostro o PIN del sistema)
 └── perms/PermissionChecker.kt      ← checklist de permisos
@@ -122,13 +143,13 @@ app/src/main/java/com/jesus/batmanassistant/
 **Flujo estricto del servicio**
 
 ```
-palabra clave / botón
+palabra clave / botón (Vosk offline, pantalla apagada)
    → wake.stop()                (libera el micrófono)
-   → TTS: "¿En qué le puedo ayudar, señor Jesús?"
+   → TTS: saludo variado (Greetings.next(), por hora del día)
    → onDone                     (¡recién acá se abre el micrófono!)
    → STT: orden del usuario
    → CommandRouter (local o Gemini+Search)
-   → TTS: respuesta corta
+   → TTS: respuesta corta con voz humana (nube → respaldo local)
    → wake.start()               (vuelve a escuchar «Oye Batman»)
 ```
 
@@ -138,18 +159,17 @@ apps (suelto) → apagar asistente → Gemini + búsqueda.
 
 ---
 
-## 🔌 Cómo conectar Porcupine / Vosk / ElevenLabs (opcional)
+## 🔌 Motores extra (opcional)
 
-Todo está aislado tras interfaces, así que es un cambio de una línea:
-
-- **Wake word offline (Picovory Porcupine):** implementá `WakeWordEngine`
-  (ver el comentario en `wake/WakeWordEngine.kt` con el esqueleto) y cambialo en
+- **Voz 100% offline:** ya incluido como respaldo (Vosk detecta «Oye Batman»
+  sin internet). Si querés, agregá un modelo Vosk más grande (`vosk-model-es-0.42`,
+  1.4 GB) en `wake/VoskModel.kt` para mejor precisión.
+- **Wake word con menos batería (Picovoice Porcupine):** implementá
+  `WakeWordEngine` (ver el esqueleto en `wake/WakeWordEngine.kt`) y cambialo en
   `BatmanOverlayService.onCreate()`: `wake = PorcupineWakeEngine(this)`.
-  Batería mucho menor que el fallback con `SpeechRecognizer`.
-- **Voz premium (ElevenLabs / OpenAI TTS):** implementá una interfaz
-  `speak(text, onDone)` y reemplazá `VoiceEngine`; el flujo no cambia.
-- **STT offline (Vosk):** reemplazá `SpeechEngine.listen(...)` por tu modelo Vosk
-  en español.
+- **Voz premium (ElevenLabs / OpenAI TTS):** implementá `speak(text, onDone)`
+  como hace `NaturalVoice` y reemplazá esa clase; el flujo no cambia.
+- **STT offline (Vosk):** reemplazá `SpeechEngine.listen(...)` por tu modelo Vosk.
 
 ---
 
@@ -164,4 +184,5 @@ Todo está aislado tras interfaces, así que es un cambio de una línea:
 ## 📋 Stack
 
 Kotlin · minSdk 26 · targetSdk 35 · Jetpack Compose (Material 3) ·
-BiometricPrompt · OkHttp · security-crypto · Coroutines · sin librerías pesadas.
+BiometricPrompt · OkHttp · security-crypto · Coroutines · **Vosk (escucha offline)** ·
+TTS en la nube (Gemini / Google Translate) con respaldo local · sin librerías pesadas.

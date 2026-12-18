@@ -83,4 +83,7 @@ dependencies {
 
     // Coroutines (flujos del servicio en primer plano)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    // Escucha offline de la palabra clave (Vosk, sin internet)
+    implementation("com.alphacephei:vosk-android:0.3.75")
 }

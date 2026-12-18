@@ -8,6 +8,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.provider.AlarmClock
 import android.view.KeyEvent
+import com.jesus.batmanassistant.voice.Greetings
 import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -61,10 +62,13 @@ class CommandRouter(
 
     // ---------------------------------------------------------------- 1. Cortesía
     private fun saludo(q: String): Result? {
-        if (q.contains("gracias")) return Result("A su servicio, señor.")
+        if (q.contains("gracias")) {
+            val thanks = listOf("A su servicio, señor.", "Cuando quiera, señor.", "Para servirle.")
+            return Result(thanks.random())
+        }
         val greetings = listOf("hola", "buenos dias", "buenas tardes", "buenas noches", "que tal")
         return if (greetings.any { q == it || q.startsWith("$it ") || q.startsWith("$it batman") }) {
-            Result("A sus órdenes, señor. ¿En qué le ayudo?")
+            Result(Greetings.reply())
         } else null
     }
 

@@ -66,12 +66,14 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jesus.batmanassistant.R
 import com.jesus.batmanassistant.biometrics.BiometricGate
+import com.jesus.batmanassistant.data.AppPrefs
 import com.jesus.batmanassistant.data.CommandLog
 import com.jesus.batmanassistant.data.SecureStore
 import com.jesus.batmanassistant.perms.PermItem
 import com.jesus.batmanassistant.perms.PermissionChecker
 import com.jesus.batmanassistant.service.BatmanOverlayService
 import com.jesus.batmanassistant.ui.theme.BatmanColors
+import com.jesus.batmanassistant.wake.VoskModel
 
 /**
  * Punto de entrada de la UI: conecta permisos, estado del servicio y las
@@ -130,6 +132,10 @@ fun SettingsRoute(activity: FragmentActivity) {
 
     val serviceActive by BatmanOverlayService.isActive.collectAsState()
 
+    val appPrefs = remember { AppPrefs(activity) }
+    var humanVoice by remember { mutableStateOf(appPrefs.humanVoice) }
+    val voskStatus by VoskModel.status.collectAsState()
+
     fun startService() {
         val intent = Intent(activity, BatmanOverlayService::class.java)
             .setAction(BatmanOverlayService.ACTION_START)
@@ -152,6 +158,12 @@ fun SettingsRoute(activity: FragmentActivity) {
         onToggleService = { on -> if (on) startService() else stopService() },
         onTestOverlay = ::testOverlay,
         onRequestPermission = ::request,
+        humanVoice = humanVoice,
+        onHumanVoiceChange = { value ->
+            appPrefs.humanVoice = value
+            humanVoice = value
+        },
+        voskStatus = voskStatus,
         activity = activity
     )
 }
@@ -164,6 +176,9 @@ private fun SettingsScreen(
     onToggleService: (Boolean) -> Unit,
     onTestOverlay: () -> Unit,
     onRequestPermission: (PermItem) -> Unit,
+    humanVoice: Boolean,
+    onHumanVoiceChange: (Boolean) -> Unit,
+    voskStatus: VoskModel.Status,
     activity: FragmentActivity
 ) {
     var warning by remember { mutableStateOf<String?>(null) }
@@ -291,6 +306,66 @@ private fun SettingsScreen(
             Text("Probar overlay ahora", fontWeight = FontWeight.SemiBold)
         }
 
+        // ---------------------------------------------------- voz y escucha
+        Card(
+            colors = CardDefaults.cardColors(containerColor = BatmanColors.Card),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                SectionTitle("Voz y escucha")
+                Spacer(Modifier.height(10.dp))
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "Voz humana (nube)",
+                            color = BatmanColors.TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Gemini si hay clave → Google (gratis) → voz del sistema",
+                            color = BatmanColors.TextSecondary,
+                            fontSize = 11.5.sp,
+                            lineHeight = 15.sp
+                        )
+                    }
+                    Switch(
+                        checked = humanVoice,
+                        onCheckedChange = onHumanVoiceChange,
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = BatmanColors.Accent,
+                            checkedThumbColor = Color(0xFF141414)
+                        )
+                    )
+                }
+
+                HorizontalDivider(
+                    color = BatmanColors.Border,
+                    modifier = Modifier.padding(vertical = 10.dp)
+                )
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "Motor de escucha «Oye Batman»",
+                            color = BatmanColors.TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = voskStatusText(voskStatus),
+                            color = if (voskStatus == VoskModel.Status.READY) BatmanColors.Accent
+                            else BatmanColors.TextSecondary,
+                            fontSize = 11.5.sp,
+                            lineHeight = 15.sp
+                        )
+                    }
+                }
+            }
+        }
+
         // ---------------------------------------------------- zonas protegidas
         SensitiveSections(activity = activity)
 
@@ -308,6 +383,15 @@ private fun SettingsScreen(
 }
 
 // ------------------------------------------------------------------ componentes
+/** Estado del motor de escucha en lenguaje claro. */
+private fun voskStatusText(status: VoskModel.Status): String = when (status) {
+    VoskModel.Status.READY -> "Vosk offline · funciona con el celular en el bolsillo"
+    VoskModel.Status.DOWNLOADING -> "Descargando modelo de voz (39 MB, una sola vez)…"
+    VoskModel.Status.LOADING -> "Cargando el modelo de voz…"
+    VoskModel.Status.ERROR -> "Sin modelo: se usa el reconocimiento del sistema"
+    VoskModel.Status.MISSING -> "Preparando el motor de escucha…"
+}
+
 @Composable
 private fun Header() {
     Row(verticalAlignment = Alignment.CenterVertically) {

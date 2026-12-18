@@ -31,9 +31,11 @@ import com.jesus.batmanassistant.data.CommandLog
 import com.jesus.batmanassistant.data.SecureStore
 import com.jesus.batmanassistant.overlay.BatCircleView
 import com.jesus.batmanassistant.overlay.CircleMode
+import com.jesus.batmanassistant.voice.Greetings
 import com.jesus.batmanassistant.voice.SpeechEngine
 import com.jesus.batmanassistant.voice.VoiceEngine
-import com.jesus.batmanassistant.wake.SpeechWakeWordEngine
+import com.jesus.batmanassistant.wake.VoskModel
+import com.jesus.batmanassistant.wake.VoskWakeWordEngine
 import com.jesus.batmanassistant.wake.WakeWordEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -62,9 +64,6 @@ class BatmanOverlayService : android.app.Service() {
         const val ACTION_TEST = "com.jesus.batmanassistant.TEST"
         const val ACTION_STOP = "com.jesus.batmanassistant.STOP"
 
-        /** Saludo exacto que debe decir la app. */
-        const val GREETING = "¿En qué le puedo ayudar, señor Jesús?"
-
         /** Estado observable por la pantalla de configuración. */
         val isActive = MutableStateFlow(false)
     }
@@ -90,11 +89,17 @@ class BatmanOverlayService : android.app.Service() {
 
         val brain = AssistantBrainClient(apiKeyProvider = { secure.brainKey() })
         router = CommandRouter(this, brain)
-        voice = VoiceEngine(this)
+        voice = VoiceEngine(this) { secure.brainKey() }
         speech = SpeechEngine(this)
-        wake = SpeechWakeWordEngine(this)   // fallback sin API key; ver WakeWordEngine
+        wake = VoskWakeWordEngine(this)   // escucha offline; ver WakeWordEngine
 
         createNotificationChannel()
+
+        // Primera ejecución: descarga del modelo de voz (39 MB, una sola vez)
+        VoskModel.ensure(this)
+        scope.launch {
+            VoskModel.status.collect { st -> notifyModelStatus(st) }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -184,7 +189,8 @@ class BatmanOverlayService : android.app.Service() {
         }
     }
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(text: String? = null): Notification {
+        val body = text ?: getString(R.string.notif_text)
         val stopIntent = PendingIntent.getService(
             this, 1,
             Intent(this, BatmanOverlayService::class.java).setAction(ACTION_STOP),
@@ -199,13 +205,28 @@ class BatmanOverlayService : android.app.Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle(getString(R.string.notif_title))
-            .setContentText(getString(R.string.notif_text))
+            .setContentText(body)
             .setColor(ContextCompat.getColor(this, R.color.batman_accent))
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .addAction(0, getString(R.string.notif_action_test), testIntent)
             .addAction(0, getString(R.string.notif_action_stop), stopIntent)
             .build()
+    }
+
+    /** Texto de la notificación según el estado del modelo de voz. */
+    private fun notifyModelStatus(status: VoskModel.Status) {
+        val text = when (status) {
+            VoskModel.Status.DOWNLOADING -> "Descargando modelo de voz offline (39 MB, una sola vez)…"
+            VoskModel.Status.LOADING -> "Cargando el modelo de voz…"
+            VoskModel.Status.READY -> "Escuchando «Oye Batman» · offline, sin datos"
+            else -> getString(R.string.notif_text)
+        }
+        try {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.notify(NOTIF_ID, buildNotification(text))
+        } catch (_: Throwable) {
+        }
     }
 
     private fun createNotificationChannel() {
@@ -271,7 +292,7 @@ class BatmanOverlayService : android.app.Service() {
         circle?.setLevel(0f)
         circle?.setMode(CircleMode.SPEAKING)
 
-        voice.speak(GREETING) {
+        voice.speak(Greetings.next()) {
             // onDone: el saludo terminó → AHORA sí abrimos el micrófono
             circle?.setMode(CircleMode.LISTENING)
             speech.listen(
