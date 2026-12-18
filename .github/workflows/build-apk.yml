@@ -21,46 +21,62 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Instalar plataforma 35
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
+      # El runner ya trae el Android SDK; solo garantizamos la plataforma 35.
+      - name: Asegurar SDK de Android
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms" 2>/dev/null || true
+          if [ ! -d "$ANDROID_HOME/platforms/android-35" ]; then
+            SDKMAN=$(find "$ANDROID_HOME" -name sdkmanager -type f 2>/dev/null | head -1)
+            if [ -n "$SDKMAN" ]; then
+              yes | "$SDKMAN" --licenses >/dev/null 2>&1 || true
+              "$SDKMAN" "platforms;android-35" "build-tools;35.0.0"
+            else
+              echo "::notice::No sdkmanager en el runner; AGP descargará la plataforma solo."
+            fi
+          fi
+
       - name: Compilar APK (debug)
         working-directory: batman-assistant
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          if ! gradle assembleDebug --no-daemon 2>&1 | tee build.log; then
+            ERR=$(grep -E "^e: |error:|What went wrong|Could not|Caused by" build.log | head -15 | tr '\n' ' ¦ ')
+            echo "::error title=Build falló::${ERR:-sin detalle; ver build.log en el artefacto}"
+            exit 1
+          fi
 
       - name: Preparar archivo de descarga
         run: cp batman-assistant/app/build/outputs/apk/debug/app-debug.apk Batman-Assistant.apk
 
-      - name: Subir como artefacto
+      - name: Subir APK y log como artefacto
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Batman-Assistant
-          path: Batman-Assistant.apk
+          path: |
+            Batman-Assistant.apk
+            batman-assistant/build.log
 
       - name: Publicar release con el APK
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.0
-          name: Batman Assistant v1.0.0
-          files: Batman-Assistant.apk
-          body: |
-            🦇 **Batman Assistant** — APK de depuración listo para instalar.
-
-            1. Descargá `Batman-Assistant.apk` en el teléfono.
-            2. Tocá el archivo → *Instalar* (permití "fuentes desconocidas" si lo pide).
-            3. Abrí la app → desbloqueá con huella/PIN → otorgá los permisos → *Activar servicio Oye Batman*.
-
-            Para consultas con búsqueda en vivo, configurá `BRAIN_API_KEY` (ver README).
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view v1.0.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload v1.0.0 Batman-Assistant.apk --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create v1.0.0 Batman-Assistant.apk \
+              --title "Batman Assistant v1.0.0" \
+              --notes "🦇 APK de depuración listo para instalar en tu teléfono. Tocá Batman-Assistant.apk desde el celular → Instalar (permití fuentes desconocidas). Después: huella/PIN → permisos → Activar servicio Oye Batman." \
+              --repo "$GITHUB_REPOSITORY"
+          fi
