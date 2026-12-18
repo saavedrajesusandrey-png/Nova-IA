@@ -64,6 +64,9 @@ class BatmanOverlayService : android.app.Service() {
         const val ACTION_TEST = "com.jesus.batmanassistant.TEST"
         const val ACTION_STOP = "com.jesus.batmanassistant.STOP"
 
+        /** Silencios seguidos antes de volver al reposo sin hablar. */
+        const val MAX_SILENT_ATTEMPTS = 4
+
         /** Estado observable por la pantalla de configuración. */
         val isActive = MutableStateFlow(false)
     }
@@ -80,6 +83,7 @@ class BatmanOverlayService : android.app.Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var busy = false   // evita encadenar dos activaciones a la vez
+    private var silentAttempts = 0   // silencios seguidos del usuario (modo Siri)
 
     // ------------------------------------------------------------------ ciclo
     override fun onCreate() {
@@ -203,7 +207,7 @@ class BatmanOverlayService : android.app.Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(R.drawable.logo_bat)
             .setContentTitle(getString(R.string.notif_title))
             .setContentText(body)
             .setColor(ContextCompat.getColor(this, R.color.batman_accent))
@@ -252,7 +256,8 @@ class BatmanOverlayService : android.app.Service() {
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
@@ -281,6 +286,11 @@ class BatmanOverlayService : android.app.Service() {
     /**
      * Activación central: saluda → **al terminar de hablar** escucha →
      * procesa → responde → vuelve a escuchar la palabra clave.
+     *
+     * Estilo Siri: si el usuario no habla, **no se cierra ni se habla ningún
+     * error**: se reintentan silencio las veces que haga falta (con un toque
+     * de vibración) y solo después de varios intentos se vuelve al modo
+     * reposo sin decir nada.
      */
     private fun activate(reason: String) {
         if (busy) return
@@ -291,23 +301,43 @@ class BatmanOverlayService : android.app.Service() {
         vibrateOnce()
         circle?.setLevel(0f)
         circle?.setMode(CircleMode.SPEAKING)
+        silentAttempts = 0
 
         voice.speak(Greetings.next()) {
             // onDone: el saludo terminó → AHORA sí abrimos el micrófono
-            circle?.setMode(CircleMode.LISTENING)
-            speech.listen(
-                onResult = { text -> handleCommand(text) },
-                onError = { message ->
-                    circle?.setMode(CircleMode.SPEAKING)
-                    voice.speak(message) { resumeListening() }
-                },
-                onRms = { rms -> circle?.setLevel(rms) }
-            )
+            startListeningAfterGreeting()
         }
+    }
+
+    private fun startListeningAfterGreeting() {
+        circle?.setMode(CircleMode.LISTENING)
+        speech.listen(
+            onResult = { text -> handleCommand(text) },
+            onError = { message ->
+                circle?.setMode(CircleMode.SPEAKING)
+                voice.speak(message) { resumeListening() }
+            },
+            onRms = { rms -> circle?.setLevel(rms) },
+            onSilent = { onSilence() }
+        )
+    }
+
+    /** El usuario no habló: reintenta sin hablar (no cierra a la primera). */
+    private fun onSilence() {
+        silentAttempts++
+        Log.i(TAG, "Silencio ($silentAttempts/$MAX_SILENT_ATTEMPTS): se reescucha")
+        if (silentAttempts >= MAX_SILENT_ATTEMPTS) {
+            // Varios intentos sin palabra: vuelta al reposo, sin hablar.
+            resumeListening()
+            return
+        }
+        vibrateOnce()   // pitido háptico corto: «sigo escuchando»
+        mainHandler.postDelayed({ startListeningAfterGreeting() }, 350)
     }
 
     private fun handleCommand(text: String) {
         Log.i(TAG, "Orden: $text")
+        silentAttempts = 0
         scope.launch {
             val result = router.route(text)          // locales + Gemini/búsqueda
             CommandLog.add(this@BatmanOverlayService, text, result.spoken)

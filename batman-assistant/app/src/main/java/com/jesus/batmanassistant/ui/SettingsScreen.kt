@@ -111,6 +111,7 @@ fun SettingsRoute(activity: FragmentActivity) {
         when (item.id) {
             "mic" -> singlePermission.launch(Manifest.permission.RECORD_AUDIO)
             "camera" -> singlePermission.launch(Manifest.permission.CAMERA)
+            "contacts" -> singlePermission.launch(Manifest.permission.READ_CONTACTS)
             "notifications" ->
                 if (Build.VERSION.SDK_INT >= 33) {
                     singlePermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -396,7 +397,7 @@ private fun voskStatusText(status: VoskModel.Status): String = when (status) {
 private fun Header() {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Image(
-            painter = painterResource(R.drawable.ic_bat_emblem),
+            painter = painterResource(R.drawable.logo_bat),
             contentDescription = null,
             modifier = Modifier.size(46.dp)
         )

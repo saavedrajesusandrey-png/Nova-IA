@@ -50,6 +50,9 @@ class CommandRouter(
         temporizador(q)?.let { return it }
         llamada(q)?.let { return it }
         whatsapp(q)?.let { return it }
+        google(q)?.let { return it }
+        mensajes(q)?.let { return it }
+        dispositivo(q)?.let { return it }
         abrirApp(q, requireVerb = true)?.let { return it }
         musica(q)?.let { return it }
         volumen(q)?.let { return it }
@@ -209,8 +212,221 @@ class CommandRouter(
             }
         }
 
+        // «escribe a María en WhatsApp» → contacto guardado
+        whatsappContacto(q)?.let { return it }
+
         return if (launchApp(WHATSAPP_PACKAGES)) Result("Abriendo WhatsApp, señor.")
         else Result("No encuentro WhatsApp en este teléfono, señor.")
+    }
+
+    /** WhatsApp con un contacto guardado: «escribe a María en WhatsApp». */
+    private fun whatsappContacto(q: String): Result? {
+        val mentions = listOf("whatsapp", "wsp", "wasap", "whats").any { q.contains(it) }
+        if (!mentions) return null
+
+        val raw = CONTACT_NAME_REGEX.find(q)?.groupValues?.get(1) ?: return null
+        // Quita lo que vaya después del nombre («en whatsapp», «por wsp»…)
+        val name = CONTACT_TAIL_REGEX.replace(raw, " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (name.length < 3) return null
+
+        val number = findContactNumber(name)
+            ?: return Result("No encuentro a $name en tus contactos, señor.")
+
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$number"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            context.startActivity(intent)
+            Result("Abriendo WhatsApp con $name, señor.")
+        } catch (t: Throwable) {
+            Result("No pude abrir WhatsApp con $name, señor.")
+        }
+    }
+
+    /** Busca el teléfono de un contacto (READ_CONTACTS). */
+    private fun findContactNumber(name: String): String? {
+        if (context.checkSelfPermission(android.Manifest.permission.READ_CONTACTS)
+            != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return null
+
+        return try {
+            val uri = android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+            val projection = arrayOf(
+                android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER
+            )
+            val selection =
+                "${android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?"
+            val args = arrayOf("%$name%")
+
+            context.contentResolver.query(uri, projection, selection, args, null)?.use { c ->
+                val nameCol = c.getColumnIndex(projection[0])
+                val numCol = c.getColumnIndex(projection[1])
+                var best: String? = null
+                while (c.moveToNext()) {
+                    val display = c.getString(nameCol)?.lowercase(Locale("es")) ?: continue
+                    // Prefiere coincidencia exacta o que empiece por el nombre
+                    if (display == name.lowercase(Locale("es")) ||
+                        display.startsWith(name.lowercase(Locale("es")))
+                    ) {
+                        best = c.getString(numCol)?.filter { it.isDigit() || it == '+' }
+                        break
+                    }
+                    if (best == null) best = c.getString(numCol)?.filter { it.isDigit() || it == '+' }
+                }
+                best?.filter { it.isDigit() || it == '+' }
+            }
+        } catch (t: Throwable) {
+            null
+        }
+    }
+
+    // ------------------------------------------------------------ 5. Google
+    private fun google(q: String): Result? {
+        val isSearch = listOf("busca", "buscar", "investiga", "que es", "quien es", "como se")
+            .any { q.contains(it) }
+        val isGoogle = q.contains("google")
+        if (!isGoogle && !isSearch) return null
+
+        // Consulta: se quita el verbo y la palabra «google»
+        val query = GOOGLE_STRIP_REGEX.replace(q, " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
+        val launchGoogle = context.packageManager
+            .getLaunchIntentForPackage("com.google.android.googlequicksearchbox")
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        val intent = when {
+            query.isNotEmpty() -> Intent(android.app.SearchManager.INTENT_ACTION_WEB_SEARCH)
+                .putExtra("query", query)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            launchGoogle != null -> launchGoogle
+            else -> Intent(android.app.SearchManager.INTENT_ACTION_WEB_SEARCH)
+                .putExtra("query", "noticias")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+
+        return try {
+            context.startActivity(intent)
+            if (query.isNotEmpty()) Result("Buscando $query en Google, señor.")
+            else Result("Abriendo Google, señor.")
+        } catch (t: Throwable) {
+            // Respaldo: navegador con la búsqueda
+            try {
+                val url = "https://www.google.com/search?q=" +
+                    java.net.URLEncoder.encode(query.ifEmpty { "noticias" }, "UTF-8")
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                if (query.isNotEmpty()) Result("Buscando $query en Google, señor.")
+                else Result("Abriendo Google, señor.")
+            } catch (t2: Throwable) {
+                Result("No pude abrir Google, señor.")
+            }
+        }
+    }
+
+    // --------------------------------------------------------- 6. Mensajes
+    private fun mensajes(q: String): Result? {
+        val isSms = listOf("mensaje", "mensajes", "sms", "texto", "chatea", "escribe un mensaje")
+            .any { q.contains(it) }
+        if (!isSms) return null
+        // «escribe a X en whatsapp» lo resuelve whatsappContacto (arriba)
+        if (CONTACT_NAME_REGEX.containsMatchIn(q) &&
+            listOf("whatsapp", "wsp", "wasap", "whats").any { q.contains(it) }
+        ) return null
+
+        return if (launchApp(SMS_PACKAGES)) Result("Abriendo mensajes, señor.")
+        else Result("No encuentro la aplicación de mensajes, señor.")
+    }
+
+    // ------------------------------------------------------ 7. Dispositivo
+    /** Control del teléfono: batería, WiFi, Bluetooth, ubicación, silencio… */
+    private fun dispositivo(q: String): Result? = when {
+        // --- batería
+        listOf("bateria", "pila", "cuanta carga").any { q.contains(it) } -> {
+            val level = batteryPercent()
+            Result(
+                when {
+                    level < 0 -> "No pude leer la batería, señor."
+                    else -> "La batería está en $level por ciento, señor."
+                }
+            )
+        }
+        // --- WiFi
+        listOf("wifi", "wi fi", "internet inalambrico").any { q.contains(it) } -> {
+            val action = when {
+                listOf("apaga", "apagar", "desactiva", "off").any { q.contains(it) } ->
+                    "Apagando WiFi, señor."
+                listOf("enciende", "encender", "activa", "on").any { q.contains(it) } ->
+                    "Encendiendo WiFi, señor."
+                else -> "Abriendo la configuración de WiFi, señor."
+            }
+            openSettings(android.provider.Settings.ACTION_WIFI_SETTINGS)
+            Result(action)
+        }
+        // --- Bluetooth
+        listOf("bluetooth", "blue tooth").any { q.contains(it) } -> {
+            openSettings(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
+            Result("Abriendo Bluetooth, señor.")
+        }
+        // --- Ubicación / GPS
+        listOf("ubicacion", "gps", "localizacion").any { q.contains(it) } -> {
+            openSettings(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+            Result("Abriendo la ubicación, señor.")
+        }
+        // --- Silencio / modo normal
+        listOf("silencio", "modo silencio", "callado").any { q.contains(it) } -> {
+            setRinger(android.media.AudioManager.RINGER_MODE_SILENT)
+            Result("Teléfono en silencio, señor.")
+        }
+        listOf("modo vibracion", "vibra", "vibracion").any { q.contains(it) } -> {
+            setRinger(android.media.AudioManager.RINGER_MODE_VIBRATE)
+            Result("Modo vibración, señor.")
+        }
+        listOf("modo sonido", "modo normal", "sonido normal").any { q.contains(it) } -> {
+            setRinger(android.media.AudioManager.RINGER_MODE_NORMAL)
+            Result("Modo sonido, señor.")
+        }
+        // --- Datos móviles
+        listOf("datos moviles", "datos").any { q.contains(it) } -> {
+            openSettings(android.provider.Settings.ACTION_DATA_ROAMING_SETTINGS)
+            Result("Abriendo los datos móviles, señor.")
+        }
+        // --- Pantalla / brillo
+        listOf("brillo", "pantalla").any { q.contains(it) } -> {
+            openSettings(android.provider.Settings.ACTION_DISPLAY_SETTINGS)
+            Result("Abriendo la pantalla, señor.")
+        }
+        else -> null
+    }
+
+    private fun batteryPercent(): Int = try {
+        val bm = context.getSystemService(Context.BATTERY_SERVICE)
+            as? android.os.BatteryManager
+        bm?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+    } catch (t: Throwable) {
+        -1
+    }
+
+    private fun openSettings(action: String): Boolean = try {
+        context.startActivity(
+            Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        true
+    } catch (t: Throwable) {
+        false
+    }
+
+    private fun setRinger(mode: Int): Boolean = try {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.ringerMode = mode
+        true
+    } catch (t: Throwable) {
+        false
     }
 
     // ------------------------------------------------------------- 5. Apps
@@ -348,6 +564,32 @@ class CommandRouter(
         val DURATION_REGEX = Regex("(\\d{1,3})\\s*(horas?|hrs?|minutos?|mins?|segundos?|segs?)")
         val PHONE_REGEX = Regex("(?:llam|marc)\\w*.{0,20}?(\\+?\\d[\\d\\s\\-]{5,}\\d)")
         val WA_REGEX = Regex("(?:whatsapp|wsp|wasap|whats)\\w*.{0,25}?(\\+?\\d{7,15})")
+
+        /** «escribe a María», «abre los mensajes de Juan» → nombre del contacto. */
+        val CONTACT_NAME_REGEX = Regex(
+            "(?:escribe|manda|envia|enviar|mensaje a|mensajes de|habla con|conversa con|abre whatsapp de|whatsapp de|wsp de)" +
+                "\\s+(?:a|al|con|de|del)?\\s*([a-záéíóúñ][a-záéíóúñ ]{2,30})"
+        )
+
+        /** Quita el verbo y «google» de la consulta de búsqueda. */
+        val GOOGLE_STRIP_REGEX = Regex(
+            "\\b(abre|abrir|abrimos|busca|buscame|buscar|investiga|consultame|pon|google|en|por|favor)\\b"
+        )
+
+        /** Corta el nombre del contacto cuando se le pega «en whatsapp». */
+        val CONTACT_TAIL_REGEX = Regex(
+            "\\s+(?:en|con|por|via|al)?\\s*(?:whatsapp|wsp|wasap|whats)\\b.*$"
+        )
+
+        /** Paquetes de apps de SMS/Mensajes. */
+        val SMS_PACKAGES = listOf(
+            "com.google.android.apps.messaging",
+            "com.android.mms",
+            "com.samsung.android.messaging",
+            "com.miui.messaging",
+            "com.android.messaging",
+            "com.whatsapp"   // respaldo: muchos usan WhatsApp como mensajería
+        )
 
         val OPEN_VERBS = listOf(
             "abre", "abrir", "abrimos", "abrime", "abrete", "lanza",

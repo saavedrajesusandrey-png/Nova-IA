@@ -27,11 +27,14 @@ class SpeechEngine(private val context: Context) {
      * @param onResult texto reconocido (nunca vacío)
      * @param onError  mensaje en español listo para leerse en voz alta
      * @param onRms    nivel 0..1 de la voz para la animación del círculo
+     * @param onSilent el usuario no habló (silencio agotado o sin coincidencia):
+     *                 el llamador decide si reintenta sin hablar, como Siri
      */
     fun listen(
         onResult: (String) -> Unit,
         onError: (String) -> Unit,
-        onRms: ((Float) -> Unit)? = null
+        onRms: ((Float) -> Unit)? = null,
+        onSilent: (() -> Unit)? = null
     ) {
         destroy()
 
@@ -52,7 +55,9 @@ class SpeechEngine(private val context: Context) {
                     ?.trim()
                     .orEmpty()
 
-                if (text.isEmpty()) onError(NO_HEARD) else onResult(text)
+                if (text.isEmpty()) {
+                    if (onSilent != null) onSilent() else onError(NO_HEARD)
+                } else onResult(text)
             }
 
             override fun onPartialResults(partialResults: Bundle?) = Unit
@@ -74,14 +79,24 @@ class SpeechEngine(private val context: Context) {
                 if (languageNotSupported && !languageFallbackDone) {
                     languageFallbackDone = true
                     language = LANG_ES
-                    startListening(onResult, onError, onRms)   // reintento en español de España
+                    startListening(onResult, onError, onRms, onSilent)   // reintento en español de España
+                    return
+                }
+
+                // Silencio (tipo Siri): no se habla ningún error, solo se
+                // avisa al llamador para que vuelva a escuchar.
+                if (onSilent != null &&
+                    (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+                        error == SpeechRecognizer.ERROR_NO_MATCH)
+                ) {
+                    onSilent()
                     return
                 }
                 onError(friendlyError(error))
             }
         })
 
-        startListening(onResult, onError, onRms)
+        startListening(onResult, onError, onRms, onSilent)
     }
 
     /** Libera el reconocedor (obligatorio antes de hablar por TTS). */
@@ -97,7 +112,8 @@ class SpeechEngine(private val context: Context) {
     private fun startListening(
         onResult: (String) -> Unit,
         onError: (String) -> Unit,
-        onRms: ((Float) -> Unit)?
+        onRms: ((Float) -> Unit)?,
+        onSilent: (() -> Unit)? = null
     ) {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -107,6 +123,12 @@ class SpeechEngine(private val context: Context) {
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+
+            // Estilo Siri: más tiempo para empezar a hablar y más margen de
+            // silencio antes de considerar que no se dijo nada.
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 15_000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 8_000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 6_000L)
         }
         try {
             recognizer?.startListening(intent)

@@ -1,17 +1,20 @@
 package com.jesus.batmanassistant.overlay
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
+import com.jesus.batmanassistant.R
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -23,11 +26,12 @@ enum class CircleMode { IDLE, SPEAKING, LISTENING }
  * Círculo flotante en la parte inferior de la pantalla (se dibuja sobre
  * cualquier app mediante WindowManager + TYPE_APPLICATION_OVERLAY).
  *
- * - Onda radial animada, reactiva al volumen de la voz ([setLevel] con el RMS
- *   que entrega `SpeechRecognizer.onRmsChanged`) y al ritmo del TTS.
- * - Emblema geométrico de murciélago minimalista en el centro.
- * - Zona de cierre discreta (arriba a la derecha) y toda la zona central
- *   dispara la prueba manual ([onTrigger]).
+ * - Sin «recuadro»: la vista mide **todo el espacio de las ondas**, así que
+ *   nunca se recortan contra los bordes de la ventana.
+ * - Los toques **fuera** del círculo no se consumen (`ACTION_DOWN` → false):
+ *   la ventana es invisible y deja pasar el dedo a la app de abajo.
+ * - Emblema de murciélago **blanco** (logo_bat.png) sobre el disco negro.
+ * - Onda radial animada reactiva al volumen de la voz ([setLevel]).
  */
 class BatCircleView @JvmOverloads constructor(
     context: Context,
@@ -46,6 +50,7 @@ class BatCircleView @JvmOverloads constructor(
 
     private val circleSize = dp(96f)
     private val bottomInset = dp(34f)   // deja el círculo sobre el borde inferior
+    private val wavePad = dp(46f)       // margen para que las ondas NO se recorten
 
     private var mode = CircleMode.IDLE
     private var level = 0f          // nivel suavizado 0..1 (se dibuja)
@@ -55,10 +60,6 @@ class BatCircleView @JvmOverloads constructor(
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val ripplePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val batPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#F5C518")
-        style = Paint.Style.FILL
-    }
     private val closeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#121217")
     }
@@ -68,27 +69,17 @@ class BatCircleView @JvmOverloads constructor(
         strokeWidth = dp(1.4f)
     }
 
-    private val batPath = Path()
-    private val closeRect = RectF()
-    private var shader: Shader? = null
+    /** Logo blanco (murciélago) cargado una sola vez. */
+    private val batBitmap: Bitmap? = try {
+        BitmapFactory.decodeResource(resources, R.drawable.logo_bat)
+    } catch (_: Throwable) {
+        null
+    }
+    private val batPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true }
 
-    /** Puntos normalizados (-1..1) del murciélago geométrico. */
-    private val batPoints = floatArrayOf(
-        -1.00f, 0.34f,
-        -0.56f, -0.02f,
-        -0.78f, -0.46f,
-        -0.30f, -0.24f,
-        -0.13f, -0.58f,
-        0.00f, -0.32f,
-        0.13f, -0.58f,
-        0.30f, -0.24f,
-        0.78f, -0.46f,
-        0.56f, -0.02f,
-        1.00f, 0.34f,
-        0.44f, 0.28f,
-        0.00f, 0.56f,
-        -0.44f, 0.28f
-    )
+    private val closeRect = RectF()
+    private val srcRect = Rect()
+    private var shader: Shader? = null
 
     // ------------------------------------------------------------ animación
     private val frameCallback = object : Choreographer.FrameCallback {
@@ -121,18 +112,21 @@ class BatCircleView @JvmOverloads constructor(
     }
 
     // ------------------------------------------------------------ medidas
+    // La ventana mide TODO el área de las ondas (círculo + margen): así el
+    // WindowManager no recorta nada y no se ve ningún recuadro.
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = circleSize.roundToInt()
-        setMeasuredDimension(w, (circleSize + bottomInset).roundToInt())
+        val w = (circleSize + wavePad * 2).roundToInt()
+        val h = (wavePad + circleSize + bottomInset).roundToInt()
+        setMeasuredDimension(w, h)
     }
 
     // ------------------------------------------------------------ dibujo
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
-        val cy = (height - bottomInset) / 2f
+        val cy = wavePad + circleSize / 2f
         val radius = circleSize / 2f - dp(4f)
 
-        // 1) Ondas radiales
+        // 1) Ondas radiales (caben completas dentro del margen)
         val amplitude = when (mode) {
             CircleMode.IDLE -> 0.10f
             CircleMode.SPEAKING -> 0.55f
@@ -145,14 +139,14 @@ class BatCircleView @JvmOverloads constructor(
         }
         for (i in 0 until 3) {
             val t = (phase * speed + i / 3f) % 1f
-            val rr = radius + t * dp(26f) + level * dp(10f)
+            val rr = radius + t * dp(30f) + level * dp(8f)
             ripplePaint.strokeWidth = dp(0.6f) + dp(1.6f) * (1f - t)
             ripplePaint.color = Color.parseColor("#F5C518")
             ripplePaint.alpha = ((1f - t) * amplitude * 255).toInt().coerceIn(0, 255)
             canvas.drawCircle(cx, cy, rr, ripplePaint)
         }
 
-        // 2) Círculo principal
+        // 2) Círculo principal (disco casi negro)
         val r = radius + level * dp(4f)
         if (shader == null) {
             shader = RadialGradient(
@@ -173,10 +167,19 @@ class BatCircleView @JvmOverloads constructor(
         borderPaint.strokeWidth = dp(2f)
         canvas.drawCircle(cx, cy, r, borderPaint)
 
-        // 3) Emblema de murciélago
-        buildBat(cx, cy, r * 0.62f)
-        batPaint.alpha = if (mode == CircleMode.IDLE) 205 else 255
-        canvas.drawPath(batPath, batPaint)
+        // 3) Emblema blanco (logo realista)
+        val bmp = batBitmap
+        if (bmp != null && !bmp.isRecycled) {
+            val bw = r * 1.24f
+            val bh = bw * bmp.height / bmp.width
+            srcRect.set(0, 0, bmp.width, bmp.height)
+            batPaint.alpha = if (mode == CircleMode.IDLE) 225 else 255
+            canvas.drawBitmap(
+                bmp, srcRect,
+                RectF(cx - bw / 2f, cy - bh / 2f, cx + bw / 2f, cy + bh / 2f),
+                batPaint
+            )
+        }
 
         // 4) Botón de cierre discreto
         val closeR = dp(9f)
@@ -188,44 +191,34 @@ class BatCircleView @JvmOverloads constructor(
         canvas.drawLine(ccx + dp(3f), ccy - dp(3f), ccx - dp(3f), ccy + dp(3f), closeIconPaint)
     }
 
-    private fun buildBat(cx: Float, cy: Float, scale: Float) {
-        batPath.rewind()
-        var i = 0
-        while (i < batPoints.size) {
-            val x = cx + batPoints[i] * scale
-            val y = cy + batPoints[i + 1] * scale
-            if (i == 0) batPath.moveTo(x, y) else batPath.lineTo(x, y)
-            i += 2
-        }
-        batPath.close()
-    }
-
     // ------------------------------------------------------------ toques
     private var downX = 0f
     private var downY = 0f
 
+    private fun circleCenterX(): Float = width / 2f
+    private fun circleCenterY(): Float = wavePad + circleSize / 2f
+    private fun circleRadius(): Float = circleSize / 2f - dp(4f)
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                // Fuera del círculo: NO consumimos el toque → la ventana deja
+                // pasar el dedo a la app de abajo (sin bloqueos fantasma).
+                if (!insideCircle(event.x, event.y)) return false
                 downX = event.x
                 downY = event.y
                 return true
             }
             MotionEvent.ACTION_UP -> {
-                // Ignora si hubo arrastre (scroll de la app de abajo)
                 if (hypot(downX - event.x, downY - event.y) > dp(24f)) return true
 
-                val cx = width / 2f
-                val cy = (height - bottomInset) / 2f
-                val radius = circleSize / 2f - dp(4f)
-
-                val ccx = cx + radius * 0.74f
-                val ccy = cy - radius * 0.74f
+                val ccx = circleCenterX() + circleRadius() * 0.74f
+                val ccy = circleCenterY() - circleRadius() * 0.74f
                 if (hypot(event.x - ccx, event.y - ccy) <= dp(12f)) {
                     onClose?.invoke()
                     return true
                 }
-                if (hypot(event.x - cx, event.y - cy) <= radius + dp(8f)) {
+                if (insideCircle(event.x, event.y)) {
                     onTrigger?.invoke()
                     return true
                 }
@@ -233,6 +226,9 @@ class BatCircleView @JvmOverloads constructor(
         }
         return super.onTouchEvent(event)
     }
+
+    private fun insideCircle(x: Float, y: Float): Boolean =
+        hypot(x - circleCenterX(), y - circleCenterY()) <= circleRadius() + dp(8f)
 
     // ------------------------------------------------------------ API
     fun setMode(newMode: CircleMode) {

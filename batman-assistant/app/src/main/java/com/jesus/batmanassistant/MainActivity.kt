@@ -98,7 +98,7 @@ private fun LockedScreen(message: String, onUnlock: () -> Unit) {
         verticalArrangement = Arrangement.Center
     ) {
         Image(
-            painter = painterResource(R.drawable.ic_bat_emblem),
+            painter = painterResource(R.drawable.logo_bat),
             contentDescription = null,
             modifier = Modifier.size(72.dp)
         )

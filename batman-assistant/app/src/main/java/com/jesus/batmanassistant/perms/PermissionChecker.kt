@@ -79,6 +79,14 @@ object PermissionChecker {
                 granted = has(context, Manifest.permission.CAMERA)
             )
         )
+        add(
+            PermItem(
+                id = "contacts",
+                label = "Contactos",
+                detail = "«Escribe a María en WhatsApp» usando tus contactos",
+                granted = has(context, Manifest.permission.READ_CONTACTS)
+            )
+        )
     }
 
     fun missing(context: Context): List<PermItem> = checklist(context).filterNot { it.granted }

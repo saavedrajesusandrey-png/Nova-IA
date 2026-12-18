@@ -9,6 +9,4 @@
     <string name="notif_text">Escuchando «Oye Batman». Tocá el círculo para una prueba rápida.</string>
     <string name="notif_action_test">Probar</string>
     <string name="notif_action_stop">Detener</string>
-
-    <string name="greeting">¿En qué le puedo ayudar, señor Jesús?</string>
 </resources>

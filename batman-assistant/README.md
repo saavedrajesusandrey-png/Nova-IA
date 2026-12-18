@@ -9,16 +9,26 @@ saludo en voz alta, escucha, acción real o búsqueda en vivo.
 
 ---
 
-## ✨ Novedades (v1.1)
+## ✨ Novedades (v1.2)
 
-- 🗣️ **Voz humana**: Gemini TTS (si hay clave) → Google Translate TTS (gratis,
-  sin clave) → voz del sistema. Nada de frases robóticas por defecto.
-- 🎧 **Escucha siempre activa**: modelo **Vosk offline** (39 MB, se descarga una
-  sola vez) — decí «Oye Batman» con el celular en el bolsillo y la pantalla
-  apagada, sin tocarlo.
-- 💬 **Saludos nuevos e interactivos**: cambian según la hora (mañana/tarde/noche)
-  y siempre invitan a dar una orden.
+- 🦇 **Logo nuevo**: murciélago **blanco sobre negro** (diseño propio en alta
+  resolución) en el icono, en la app y en el círculo flotante.
+- 🎨 **Círculo sin recuadro**: las ondas ya no se recortan contra un borde
+  feo, y los toques que caen fuera del círculo **no bloquean** la app de abajo.
+- 🍎 **Modo Siri**: si no hablás, **no se cierra** — vuelve a escuchar en
+  silencio (con un vibración corta) hasta 4 veces y recién entonces vuelve al
+  reposo, sin decir errores.
+- 🗣️ **Saludos cortos**: sin la frase «¿En qué le puedo ayudar, señor Jesús?».
+- 🔎 **Google**: *«Buscá recetas de pasta en Google»*, *«Abrí Google»*.
+- 💬 **Mensajes**: *«Abrí mensajes»* (SMS) y *«Escribile a María en WhatsApp»*
+  (busca el contacto y abre el chat).
+- 📱 **Control del teléfono**: batería, WiFi, Bluetooth, ubicación, silencio,
+  vibración, datos móviles y brillo por voz.
 - ⚙️ En la app: switch **«Voz humana (nube)»** y estado del motor de escucha.
+
+> **v1.1:** voz humana en la nube (Gemini → Google Translate → sistema) y
+> escucha offline **Vosk** (39 MB, una sola vez) para «Oye Batman» con el
+> celular en el bolsillo.
 
 ---
 
@@ -83,6 +93,7 @@ ves el checklist; cada fila se otorga con un toque:
 | Notificaciones | Servicio en primer plano visible |
 | Ignorar optimización de batería | Que el sistema no mate la escucha |
 | Cámara (linterna) | Android exige este permiso para el modo antorcha |
+| Contactos | «Escribile a María en WhatsApp» usando tus contactos |
 
 Luego: **«Activar servicio Oye Batman»** (o **«Probar overlay ahora»** para ver el
 círculo sin activar la escucha).
@@ -102,17 +113,22 @@ círculo sin activar la escucha).
 
 1. Decí **«Oye Batman»** (funciona con el celular en el bolsillo; o tocá el
    círculo para una prueba rápida).
-2. La app saluda con una frase **nueva y variada** según la hora, por ejemplo:
-   *«Buenas tardes, señor Jesús. Estoy a sus órdenes. Dígame.»*
+2. La app saluda con una frase **corta y variada** según la hora, por ejemplo:
+   *«Buenas tardes, señor Jesús. Dígame.»* (estilo Siri: sin rodeos).
 3. **Solo cuando termina de hablar** abre el micrófono (`UtteranceProgressListener.onDone`).
 4. Decí la orden → se ejecuta o se responde en voz alta (2-3 oraciones) con la
    **voz humana** de la nube.
+5. Si **no hablás**, no se cierra: vuelve a escuchar en silencio unas veces
+   (con una vibración corta) y recién entonces vuelve al reposo.
 
 Ejemplos de órdenes:
 
 | Tipo | Ejemplos |
 |---|---|
 | Apps | *«Abrí WhatsApp»*, *«Abrí YouTube»*, *«Abrí la cámara»*, *«Abrí Spotify»* |
+| Google | *«Buscá recetas de pasta en Google»*, *«¿Qué es el bitcoin?»*, *«Abrí Google»* |
+| Mensajes | *«Abrí mensajes»*, *«Escribile a María en WhatsApp»*, *«Abrí WhatsApp»* |
+| Dispositivo | *«¿Cuánta batería queda?»*, *«Abrí WiFi»*, *«Modo vibración»*, *«Abrí Bluetooth»*, *«Abrí ubicación»* |
 | Alarmas | *«Poné una alarma a las 7:30»*, *«Despiértame a las 8»* |
 | Temporizador | *«Temporizador de 10 minutos»* |
 | Llamadas | *«Llamá al 300 555 1234»*, *«WhatsApp al 3005551234»* |
@@ -163,8 +179,9 @@ palabra clave / botón (Vosk offline, pantalla apagada)
 ```
 
 **Orden del `CommandRouter`:** cortesía/hora/fecha → linterna → alarma →
-temporizador → llamada/WhatsApp → apps (con verbo) → música/volumen →
-apps (suelto) → apagar asistente → Gemini + búsqueda.
+temporizador → llamada/WhatsApp (número o contacto) → Google → mensajes →
+dispositivo (batería/WiFi/Bluetooth/ubicación/silencio…) → apps (con verbo) →
+música/volumen → apps (suelto) → apagar asistente → Gemini + búsqueda.
 
 ---
 
