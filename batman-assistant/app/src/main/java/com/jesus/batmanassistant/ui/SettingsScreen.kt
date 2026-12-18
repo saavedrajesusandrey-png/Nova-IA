@@ -28,7 +28,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Stop
+
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -267,7 +267,7 @@ private fun SettingsScreen(
             )
         ) {
             Icon(
-                imageVector = if (serviceActive) Icons.Default.Stop else Icons.Default.PlayArrow,
+                imageVector = if (serviceActive) Icons.Default.Close else Icons.Default.PlayArrow,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp)
             )

@@ -9,6 +9,17 @@ saludo en voz alta, escucha, acción real o búsqueda en vivo.
 
 ---
 
+## ⬇️ Descargar APK en tu teléfono
+
+**[Tocá aquí para descargar Batman-Assistant.apk](https://github.com/saavedrajesusandrey-png/Nova-IA/releases/latest/download/Batman-Assistant.apk)**
+
+1. Abrí el link desde el celular → *Descargar*.
+2. Tocá el archivo descargado → *Instalar* (aceptá "fuentes desconocidas" si lo pide).
+3. Abrí la app → desbloqueá con huella/PIN → otorgá los permisos con un toque → *Activar servicio Oye Batman*.
+
+> Cada cambio en esta carpeta regenera el APK solo con GitHub Actions
+> (`.github/workflows/build-apk.yml`) y lo publica en la release `v1.0.0`.
+
 ## 📱 Capturas (diseño real de la app)
 
 | Pantalla de configuración (bloqueada con huella/PIN) | Círculo flotante sobre cualquier app |

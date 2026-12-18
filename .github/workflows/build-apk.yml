@@ -1,0 +1,66 @@
+# Compila el APK automáticamente en cada cambio y lo publica como descarga
+# directa en GitHub Releases (sin instalar nada en el celular).
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'batman-assistant/**'
+      - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write   # necesario para crear/actualizar la release
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar plataforma 35
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Compilar APK (debug)
+        working-directory: batman-assistant
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Preparar archivo de descarga
+        run: cp batman-assistant/app/build/outputs/apk/debug/app-debug.apk Batman-Assistant.apk
+
+      - name: Subir como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: Batman-Assistant
+          path: Batman-Assistant.apk
+
+      - name: Publicar release con el APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: Batman Assistant v1.0.0
+          files: Batman-Assistant.apk
+          body: |
+            🦇 **Batman Assistant** — APK de depuración listo para instalar.
+
+            1. Descargá `Batman-Assistant.apk` en el teléfono.
+            2. Tocá el archivo → *Instalar* (permití "fuentes desconocidas" si lo pide).
+            3. Abrí la app → desbloqueá con huella/PIN → otorgá los permisos → *Activar servicio Oye Batman*.
+
+            Para consultas con búsqueda en vivo, configurá `BRAIN_API_KEY` (ver README).
