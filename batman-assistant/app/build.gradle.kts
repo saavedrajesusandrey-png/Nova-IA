@@ -21,12 +21,31 @@ android {
         applicationId = "com.jesus.batmanassistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
+
+        // Solo ARM (cubre cualquier teléfono actual) y achica el APK
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
 
         // API key de búsqueda/IA inyectada en BuildConfig desde local.properties
         buildConfigField("String", "BRAIN_API_KEY", "\"${localProp("BRAIN_API_KEY")}\"")
         buildConfigField("String", "BRAIN_MODEL", "\"${localProp("BRAIN_MODEL", "gemini-2.0-flash")}\"")
+    }
+
+    // Firma propia (signing.jks): todas las builds usan la misma clave para
+    // que las actualizaciones se instalen encima de la anterior sin problemas.
+    signingConfigs {
+        maybeCreate("debug").apply {
+            val store = rootProject.file("signing.jks")
+            if (store.exists()) {
+                storeFile = store
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
     }
 
     buildTypes {

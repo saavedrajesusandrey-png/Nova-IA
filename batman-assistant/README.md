@@ -87,6 +87,15 @@ ves el checklist; cada fila se otorga con un toque:
 Luego: **«Activar servicio Oye Batman»** (o **«Probar overlay ahora»** para ver el
 círculo sin activar la escucha).
 
+> **Primera vez con Vosk:** al activar el servicio se descarga el modelo de voz
+> offline (39 MB, una sola vez) y la notificación muestra el estado. Mientras
+> tanto, «Oye Batman» ya funciona con el reconocimiento del sistema.
+
+> **Actualizaciones:** el APK está firmado con `signing.jks` (contraseña
+> `android`), así que las nuevas versiones se instalan encima de la anterior.
+> Si venís de una versión muy vieja y falla la firma, desinstalá una vez e
+> instalá de nuevo.
+
 ---
 
 ## 🎙️ Cómo se usa
