@@ -60,6 +60,7 @@ class BatCircleView @JvmOverloads constructor(
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val ripplePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val closeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#121217")
     }
@@ -125,6 +126,27 @@ class BatCircleView @JvmOverloads constructor(
         val cx = width / 2f
         val cy = wavePad + circleSize / 2f
         val radius = circleSize / 2f - dp(4f)
+
+        // 0) Halo luminoso tipo Siri (respira según el modo)
+        val haloStrength = when (mode) {
+            CircleMode.IDLE -> 0.16f + 0.05f * sin(phase * 2.2).toFloat()
+            CircleMode.SPEAKING -> 0.55f + 0.25f * sin(phase * 6.0).toFloat()
+            CircleMode.LISTENING -> 0.40f + 0.45f * level
+        }
+        val haloR = radius * (1.75f + 0.10f * sin(phase * 2.2).toFloat())
+        val accent = Color.parseColor("#F5C518")
+        haloPaint.shader = RadialGradient(
+            cx, cy, haloR,
+            intArrayOf(
+                withAlpha(accent, (haloStrength * 150).toInt()),
+                withAlpha(accent, (haloStrength * 45).toInt()),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, haloR, haloPaint)
+        haloPaint.shader = null
 
         // 1) Ondas radiales (caben completas dentro del margen)
         val amplitude = when (mode) {
@@ -198,6 +220,10 @@ class BatCircleView @JvmOverloads constructor(
     private fun circleCenterX(): Float = width / 2f
     private fun circleCenterY(): Float = wavePad + circleSize / 2f
     private fun circleRadius(): Float = circleSize / 2f - dp(4f)
+
+    /** Color con opacidad 0..255 (0 = transparente). */
+    private fun withAlpha(color: Int, alpha: Int): Int =
+        (alpha.coerceIn(0, 255) shl 24) or (color and 0x00FFFFFF)
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {

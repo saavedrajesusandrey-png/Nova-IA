@@ -15,10 +15,12 @@ saludo en voz alta, escucha, acción real o búsqueda en vivo.
   resolución) en el icono, en la app y en el círculo flotante.
 - 🎨 **Círculo sin recuadro**: las ondas ya no se recortan contra un borde
   feo, y los toques que caen fuera del círculo **no bloquean** la app de abajo.
-- 🍎 **Modo Siri**: si no hablás, **no se cierra** — vuelve a escuchar en
-  silencio (con un vibración corta) hasta 4 veces y recién entonces vuelve al
-  reposo, sin decir errores.
-- 🗣️ **Saludos cortos**: sin la frase «¿En qué le puedo ayudar, señor Jesús?».
+- 🍎 **Modo Siri completo**: si no hablás, **no se cierra** — vuelve a escuchar
+  en silencio (con una vibración corta) hasta 4 veces. Y tras responder
+  **te sigue escuchando** (hasta 3 turnos seguidos) sin repetir «Oye Batman».
+- ⚡ **Respuestas cortas**: máximo dos frases (se recortan solas), saludos de
+  una palabra (*«Dígame»*, *«Adelante»*) y voz un poco más ágil.
+- 💬 **Saludos cortos**: sin la frase «¿En qué le puedo ayudar, señor Jesús?».
 - 🔎 **Google**: *«Buscá recetas de pasta en Google»*, *«Abrí Google»*.
 - 💬 **Mensajes**: *«Abrí mensajes»* (SMS) y *«Escribile a María en WhatsApp»*
   (busca el contacto y abre el chat).
@@ -120,6 +122,9 @@ círculo sin activar la escucha).
    **voz humana** de la nube.
 5. Si **no hablás**, no se cierra: vuelve a escuchar en silencio unas veces
    (con una vibración corta) y recién entonces vuelve al reposo.
+6. **Modo Siri**: después de responder te **sigue escuchando** unos turnos más
+   (hasta 3) sin tener que repetir «Oye Batman»; si guardás silencio, vuelve
+   al reposo callado.
 
 Ejemplos de órdenes:
 

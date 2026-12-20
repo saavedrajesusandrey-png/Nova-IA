@@ -25,9 +25,9 @@ class VoiceEngine(
     brainKey: () -> String = { "" }
 ) {
 
-    /** pitch grave (0.85) y ritmo pausado (0.98) según el tono pedido. */
+    /** pitch grave (0.85) y ritmo ágil tipo Siri (1.08). */
     var pitch: Float = 0.85f
-    var speechRate: Float = 0.98f
+    var speechRate: Float = 1.08f
 
     /** true mientras el asistente está hablando (para animar el círculo). */
     var onSpeakingChanged: ((Boolean) -> Unit)? = null

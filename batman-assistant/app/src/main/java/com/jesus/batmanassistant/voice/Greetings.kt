@@ -12,21 +12,21 @@ object Greetings {
     private val random = Random()
 
     private val morning = listOf(
-        "Buenos días, señor Jesús. Dígame.",
-        "Buenos días. Adelante, señor.",
-        "Estoy escuchando, señor Jesús."
+        "Buenos días. Dígame.",
+        "Buenos días, señor.",
+        "Adelante."
     )
 
     private val afternoon = listOf(
-        "Buenas tardes, señor Jesús. Dígame.",
-        "Aquí estoy. Adelante, señor.",
-        "A sus órdenes. ¿Qué necesita?"
+        "Buenas tardes. Dígame.",
+        "Aquí estoy.",
+        "Adelante, señor."
     )
 
     private val night = listOf(
-        "Buenas noches, señor Jesús. Dígame.",
-        "Estoy escuchando. Adelante, señor.",
-        "A sus órdenes esta noche. ¿Qué le traigo?"
+        "Buenas noches. Dígame.",
+        "Estoy escuchando.",
+        "Adelante."
     )
 
     /** Saludo al activar el asistente (selección aleatoria por momento del día). */
@@ -43,10 +43,16 @@ object Greetings {
     /** Respuesta corta y variada cuando el usuario saluda. */
     fun reply(): String {
         val options = listOf(
-            "A sus órdenes. ¿Qué necesita?",
-            "Estoy aquí. Dígame.",
-            "Adelante, señor."
+            "Dígame.",
+            "Estoy aquí.",
+            "Adelante."
         )
+        return options[random.nextInt(options.size)]
+    }
+
+    /** Frase mínima de seguimiento (estilo Siri: «¿algo más?»). */
+    fun anythingElse(): String {
+        val options = listOf("¿Algo más?", "¿Qué más?", "Dígame.")
         return options[random.nextInt(options.size)]
     }
 }

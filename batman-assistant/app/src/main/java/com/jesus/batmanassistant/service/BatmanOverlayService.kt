@@ -67,6 +67,9 @@ class BatmanOverlayService : android.app.Service() {
         /** Silencios seguidos antes de volver al reposo sin hablar. */
         const val MAX_SILENT_ATTEMPTS = 4
 
+        /** Turnos extra que se sigue escuchando tras responder (modo Siri). */
+        const val MAX_FOLLOW_UP = 3
+
         /** Estado observable por la pantalla de configuración. */
         val isActive = MutableStateFlow(false)
     }
@@ -84,6 +87,7 @@ class BatmanOverlayService : android.app.Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var busy = false   // evita encadenar dos activaciones a la vez
     private var silentAttempts = 0   // silencios seguidos del usuario (modo Siri)
+    private var followUpTurns = 0    // turnos de seguimiento tras responder
 
     // ------------------------------------------------------------------ ciclo
     override fun onCreate() {
@@ -302,6 +306,7 @@ class BatmanOverlayService : android.app.Service() {
         circle?.setLevel(0f)
         circle?.setMode(CircleMode.SPEAKING)
         silentAttempts = 0
+        followUpTurns = 0
 
         voice.speak(Greetings.next()) {
             // onDone: el saludo terminó → AHORA sí abrimos el micrófono
@@ -344,14 +349,32 @@ class BatmanOverlayService : android.app.Service() {
 
             circle?.setLevel(0f)
             circle?.setMode(CircleMode.SPEAKING)
-            voice.speak(result.spoken) {
+            voice.speak(shorten(result.spoken)) {
                 if (result.stopService) {
                     stopSelf()
                 } else {
-                    resumeListening()
+                    // Modo Siri: se sigue escuchando un turno más sin tener
+                    // que volver a decir «Oye Batman».
+                    followUpTurns++
+                    if (followUpTurns <= MAX_FOLLOW_UP) {
+                        silentAttempts = 0
+                        startListeningAfterGreeting()
+                    } else {
+                        resumeListening()
+                    }
                 }
             }
         }
+    }
+
+    /**
+     * Respuestas cortas estilo Siri: máximo dos frases (o ~140 caracteres),
+     * sin perdidas ni rodeos.
+     */
+    private fun shorten(text: String): String {
+        val clean = text.trim()
+        val twoSentences = clean.split(Regex("(?<=[.!?])\\s+")).take(2).joinToString(" ")
+        return if (twoSentences.length > 160) twoSentences.take(157).trimEnd() + "…" else twoSentences
     }
 
     private fun resumeListening() {
