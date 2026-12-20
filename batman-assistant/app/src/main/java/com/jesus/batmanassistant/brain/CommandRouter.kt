@@ -299,11 +299,11 @@ class CommandRouter(
             ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         val intent = when {
-            query.isNotEmpty() -> Intent(android.app.SearchManager.INTENT_ACTION_WEB_SEARCH)
+            query.isNotEmpty() -> Intent("android.intent.action.WEB_SEARCH")
                 .putExtra("query", query)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             launchGoogle != null -> launchGoogle
-            else -> Intent(android.app.SearchManager.INTENT_ACTION_WEB_SEARCH)
+            else -> Intent("android.intent.action.WEB_SEARCH")
                 .putExtra("query", "noticias")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
