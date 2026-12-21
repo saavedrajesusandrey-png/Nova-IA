@@ -31,6 +31,8 @@ import com.jesus.batmanassistant.data.CommandLog
 import com.jesus.batmanassistant.data.SecureStore
 import com.jesus.batmanassistant.overlay.BatCircleView
 import com.jesus.batmanassistant.overlay.CircleMode
+import com.jesus.batmanassistant.overlay.CircleSpec
+import com.jesus.batmanassistant.overlay.CircleTouchView
 import com.jesus.batmanassistant.voice.Greetings
 import com.jesus.batmanassistant.voice.SpeechEngine
 import com.jesus.batmanassistant.voice.VoiceEngine
@@ -77,6 +79,9 @@ class BatmanOverlayService : android.app.Service() {
     private lateinit var windowManager: WindowManager
     private var circle: BatCircleView? = null
 
+    /** Ventana de toques (pequeña, solo el círculo): la visual no toca nada. */
+    private var touchWindow: CircleTouchView? = null
+
     private lateinit var voice: VoiceEngine
     private lateinit var speech: SpeechEngine
     private lateinit var wake: WakeWordEngine
@@ -88,6 +93,14 @@ class BatmanOverlayService : android.app.Service() {
     private var busy = false   // evita encadenar dos activaciones a la vez
     private var silentAttempts = 0   // silencios seguidos del usuario (modo Siri)
     private var followUpTurns = 0    // turnos de seguimiento tras responder
+
+    /**
+     * Generación del flujo actual: se incrementa en cada activación o
+     * interrupción para que los callbacks de un flujo anterior (TTS, STT,
+     * reintentos por silencio) se descarten y nunca quede un micrófono
+     * «fantasma» escuchando en segundo plano.
+     */
+    private var flowGen = 0
 
     // ------------------------------------------------------------------ ciclo
     override fun onCreate() {
@@ -142,6 +155,7 @@ class BatmanOverlayService : android.app.Service() {
     override fun onDestroy() {
         isActive.value = false
         busy = false
+        flowGen++          // invalida cualquier callback pendiente
         mainHandler.removeCallbacksAndMessages(null)
 
         try {
@@ -158,6 +172,13 @@ class BatmanOverlayService : android.app.Service() {
             }
         }
         circle = null
+        touchWindow?.let {
+            try {
+                windowManager.removeView(it)
+            } catch (_: Throwable) {
+            }
+        }
+        touchWindow = null
         scope.cancel()
         super.onDestroy()
     }
@@ -249,30 +270,66 @@ class BatmanOverlayService : android.app.Service() {
     }
 
     // ------------------------------------------------------------ círculo
+    /**
+     * Agrega las DOS ventanas del asistente:
+     *
+     * 1. **Visual** (grande, con margen para ondas/halo): `FLAG_NOT_TOUCHABLE`
+     *    → jamás intercepta un toque, así que nunca bloquea la app de abajo.
+     * 2. **De toques** (pequeña, exactamente el círculo): recoge los toques
+     *    del botón «×» y del centro. El resto de la pantalla sigue siendo
+     *    totalmente usable.
+     *
+     * Ambas usan `Gravity.BOTTOM or CENTER_HORIZONTAL`: la visual deja el
+     * centro del círculo a `bottomInset + círculo/2` del borde inferior y la
+     * de toques se eleva `bottomInset` con `LayoutParams.y`, así que los
+     * centros coinciden exactamente.
+     */
     private fun showCircle() {
         if (circle != null) return
 
-        val view = BatCircleView(this)
-        view.onClose = { stopSelf() }
-        view.onTrigger = { activate("toque en el círculo") }
-
-        val params = WindowManager.LayoutParams(
+        // 1) Ventana visual (no recibe toques → nunca tapa nada)
+        val visual = BatCircleView(this)
+        val visualParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            x = 0
+            y = 0
+        }
+
+        // 2) Ventana de toques (solo el disco)
+        val touch = CircleTouchView(this)
+        touch.onClose = { stopSelf() }
+        touch.onTrigger = { onCircleTap() }
+        val touchParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            // NOT_TOUCH_MODAL es obligatorio: sin él, esta ventana recibiría
+            // (y secuestraría) TODOS los toques de la pantalla, incluso los
+            // que caen fuera del círculo, y la app de abajo quedaría bloqueada.
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             x = 0
-            y = 0
-            // El propio BatCircleView deja un margen inferior interno (bottomInset)
+            // La ventana visual deja bottomInset de aire debajo del círculo;
+            // esta ventana mide solo el círculo, así que se eleva ese mismo
+            // espacio para que ambos centros queden en el mismo punto.
+            y = (resources.displayMetrics.density * CircleSpec.BOTTOM_INSET_DP).toInt()
         }
 
         try {
-            windowManager.addView(view, params)
-            circle = view
+            windowManager.addView(visual, visualParams)
+            windowManager.addView(touch, touchParams)
+            circle = visual
+            touchWindow = touch
         } catch (t: Throwable) {
             Log.e(TAG, "No se pudo agregar el círculo", t)
             stopSelf()
@@ -288,6 +345,27 @@ class BatmanOverlayService : android.app.Service() {
     }
 
     /**
+     * Toque en el círculo:
+     *  - en reposo → activa el asistente;
+     *  - hablando o escuchando → **corta** lo actual y escucha de inmediato
+     *    (igual que tocar la onda de Siri).
+     */
+    private fun onCircleTap() {
+        if (!busy) {
+            activate("toque en el círculo")
+            return
+        }
+        flowGen++                       // invalida todos los callbacks viejos
+        voice.stop()                    // corta el TTS y libera su onDone
+        speech.destroy()                // libera el micrófono del reconocedor
+        mainHandler.removeCallbacksAndMessages(null)   // cancela reintentos
+        vibrateOnce()
+        circle?.setLevel(0f)
+        circle?.setMode(CircleMode.LISTENING)
+        startListeningAfterGreeting(flowGen)
+    }
+
+    /**
      * Activación central: saluda → **al terminar de hablar** escucha →
      * procesa → responde → vuelve a escuchar la palabra clave.
      *
@@ -299,7 +377,8 @@ class BatmanOverlayService : android.app.Service() {
     private fun activate(reason: String) {
         if (busy) return
         busy = true
-        Log.i(TAG, "Activado por: $reason")
+        val gen = ++flowGen
+        Log.i(TAG, "Activado por: $reason (flujo #$gen)")
 
         wake.stop()          // libera el micrófono para el TTS/STT
         vibrateOnce()
@@ -310,46 +389,61 @@ class BatmanOverlayService : android.app.Service() {
 
         voice.speak(Greetings.next()) {
             // onDone: el saludo terminó → AHORA sí abrimos el micrófono
-            startListeningAfterGreeting()
+            if (gen == flowGen) startListeningAfterGreeting(gen)
         }
     }
 
-    private fun startListeningAfterGreeting() {
+    private fun startListeningAfterGreeting(gen: Int) {
+        if (gen != flowGen) return
         circle?.setMode(CircleMode.LISTENING)
         speech.listen(
-            onResult = { text -> handleCommand(text) },
-            onError = { message ->
-                circle?.setMode(CircleMode.SPEAKING)
-                voice.speak(message) { resumeListening() }
+            onResult = { text ->
+                if (gen == flowGen) handleCommand(text, gen)
             },
-            onRms = { rms -> circle?.setLevel(rms) },
-            onSilent = { onSilence() }
+            onError = { message ->
+                if (gen == flowGen) {
+                    circle?.setMode(CircleMode.SPEAKING)
+                    voice.speak(message) {
+                        if (gen == flowGen) resumeListening(gen)
+                    }
+                }
+            },
+            onRms = { rms ->
+                if (gen == flowGen) circle?.setLevel(rms)
+            },
+            onSilent = {
+                if (gen == flowGen) onSilence(gen)
+            }
         )
     }
 
     /** El usuario no habló: reintenta sin hablar (no cierra a la primera). */
-    private fun onSilence() {
+    private fun onSilence(gen: Int) {
+        if (gen != flowGen) return
         silentAttempts++
         Log.i(TAG, "Silencio ($silentAttempts/$MAX_SILENT_ATTEMPTS): se reescucha")
         if (silentAttempts >= MAX_SILENT_ATTEMPTS) {
             // Varios intentos sin palabra: vuelta al reposo, sin hablar.
-            resumeListening()
+            resumeListening(gen)
             return
         }
         vibrateOnce()   // pitido háptico corto: «sigo escuchando»
-        mainHandler.postDelayed({ startListeningAfterGreeting() }, 350)
+        mainHandler.postDelayed({ if (gen == flowGen) startListeningAfterGreeting(gen) }, 350)
     }
 
-    private fun handleCommand(text: String) {
-        Log.i(TAG, "Orden: $text")
+    private fun handleCommand(text: String, gen: Int) {
+        Log.i(TAG, "Orden: $text (flujo #$gen)")
         silentAttempts = 0
         scope.launch {
+            if (gen != flowGen) return@launch
             val result = router.route(text)          // locales + Gemini/búsqueda
+            if (gen != flowGen) return@launch
             CommandLog.add(this@BatmanOverlayService, text, result.spoken)
 
             circle?.setLevel(0f)
             circle?.setMode(CircleMode.SPEAKING)
             voice.speak(shorten(result.spoken)) {
+                if (gen != flowGen) return@speak
                 if (result.stopService) {
                     stopSelf()
                 } else {
@@ -358,9 +452,9 @@ class BatmanOverlayService : android.app.Service() {
                     followUpTurns++
                     if (followUpTurns <= MAX_FOLLOW_UP) {
                         silentAttempts = 0
-                        startListeningAfterGreeting()
+                        startListeningAfterGreeting(gen)
                     } else {
-                        resumeListening()
+                        resumeListening(gen)
                     }
                 }
             }
@@ -368,16 +462,22 @@ class BatmanOverlayService : android.app.Service() {
     }
 
     /**
-     * Respuestas cortas estilo Siri: máximo dos frases (o ~140 caracteres),
-     * sin perdidas ni rodeos.
+     * Respuestas cortas estilo Siri: máximo dos frases (o ~150 caracteres),
+     * cortadas **en el borde de una palabra** (nunca a la mitad).
      */
     private fun shorten(text: String): String {
         val clean = text.trim()
+        if (clean.length <= 150) return clean
+
         val twoSentences = clean.split(Regex("(?<=[.!?])\\s+")).take(2).joinToString(" ")
-        return if (twoSentences.length > 160) twoSentences.take(157).trimEnd() + "…" else twoSentences
+        if (twoSentences.length <= 150) return twoSentences
+
+        val cut = twoSentences.lastIndexOf(' ', 148)
+        return (if (cut > 60) twoSentences.take(cut) else twoSentences.take(147)).trimEnd() + "…"
     }
 
-    private fun resumeListening() {
+    private fun resumeListening(gen: Int) {
+        if (gen != flowGen) return
         busy = false
         circle?.setMode(CircleMode.IDLE)
         startWakeWord()

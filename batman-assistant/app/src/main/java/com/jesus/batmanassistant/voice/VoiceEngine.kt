@@ -43,6 +43,12 @@ class VoiceEngine(
     private var pendingDone: (() -> Unit)? = null
     private val doneCallbacks = HashMap<String, () -> Unit>()
 
+    /** Callback de la frase que se está diciendo ahora (para poder cortarla). */
+    private var currentDone: (() -> Unit)? = null
+
+    /** Número de frase actual: invalida los callbacks de frases anteriores. */
+    private var currentToken = 0
+
     init {
         tts = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
@@ -95,16 +101,55 @@ class VoiceEngine(
 
     /** Habla [text] con la mejor voz disponible (humana por nube o del sistema). */
     fun speak(text: String, onDone: (() -> Unit)? = null) {
+        // Un solo dueño del callback: si se pide otra frase (o se corta), el
+        // encadenamiento anterior se descarta y no queda ningún flujo colgado.
+        // El token evita que un TTS cancelado dispare el callback de la frase
+        // nueva (carrera posible con QUEUE_FLUSH).
+        val token = ++currentToken
+        currentDone = onDone
+        val done: () -> Unit = {
+            if (token == currentToken) {
+                currentDone = null
+                onDone?.invoke()
+            }
+        }
         if (prefs.humanVoice) {
             natural.play(
                 text = text,
                 onSpeaking = { speaking -> onSpeakingChanged?.invoke(speaking) },
-                onDone = { onDone?.invoke() },
-                onFallback = { systemSpeak(text, onDone) }
+                onDone = done,
+                onFallback = { systemSpeak(text, done) }
             )
         } else {
-            systemSpeak(text, onDone)
+            systemSpeak(text, done)
         }
+    }
+
+    /**
+     * Corta lo que se esté diciendo (interrupción tipo Siri) e invoca el
+     * `onDone` pendiente para que el flujo saludo → micrófono → orden no se
+     * quede colgado.
+     */
+    fun stop() {
+        val cb = currentDone
+        currentDone = null
+
+        val waiting = pendingDone
+        pendingText = null
+        pendingDone = null
+
+        natural.release()
+        try {
+            tts?.stop()
+        } catch (_: Throwable) {
+        }
+        doneCallbacks.clear()
+        onSpeakingChanged?.invoke(false)
+
+        // Se dispara el encadenamiento pendiente para que el flujo continúe.
+        // (Si hay una frase en cola, su callback ya incluye al mismo onDone:
+        //  invocar ambos encadenaría el flujo dos veces.)
+        if (waiting != null) waiting.invoke() else cb?.invoke()
     }
 
     /** Voz del sistema (TTS local): respaldo cuando no hay internet/clave. */
@@ -132,6 +177,11 @@ class VoiceEngine(
     fun isSpeaking(): Boolean = tts?.isSpeaking == true
 
     fun shutdown() {
+        currentToken++      // anula cualquier callback de frase en curso
+        currentDone = null
+        pendingText = null
+        pendingDone = null
+        doneCallbacks.clear()
         natural.release()
         try {
             tts?.stop()
@@ -147,6 +197,8 @@ class VoiceEngine(
         val done = pendingDone
         pendingText = null
         pendingDone = null
-        speak(text, done)
+        // `done` ya es el callback envuelto de ESTA frase: se le pasa tal cual
+        // al motor (re-envolverlo haría fallar la comprobación de token).
+        systemSpeak(text, done)
     }
 }

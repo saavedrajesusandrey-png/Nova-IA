@@ -49,10 +49,4 @@ object Greetings {
         )
         return options[random.nextInt(options.size)]
     }
-
-    /** Frase mínima de seguimiento (estilo Siri: «¿algo más?»). */
-    fun anythingElse(): String {
-        val options = listOf("¿Algo más?", "¿Qué más?", "Dígame.")
-        return options[random.nextInt(options.size)]
-    }
 }

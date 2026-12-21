@@ -13,13 +13,18 @@ saludo en voz alta, escucha, acción real o búsqueda en vivo.
 
 - 🦇 **Logo nuevo**: murciélago **blanco sobre negro** (diseño propio en alta
   resolución) en el icono, en la app y en el círculo flotante.
-- 🎨 **Círculo sin recuadro**: las ondas ya no se recortan contra un borde
-  feo, y los toques que caen fuera del círculo **no bloquean** la app de abajo.
+- 🎨 **Círculo sin recuadro**: las ondas y el halo se dibujan completos (nada
+  se recorta). El dibujo va en **una ventana que jamás toca los toques** y los
+  toques viven en otra ventana minúscula solo del tamaño del disco: la app de
+  abajo **nunca queda bloqueada**.
 - 🍎 **Modo Siri completo**: si no hablás, **no se cierra** — vuelve a escuchar
   en silencio (con una vibración corta) hasta 4 veces. Y tras responder
   **te sigue escuchando** (hasta 3 turnos seguidos) sin repetir «Oye Batman».
-- ⚡ **Respuestas cortas**: máximo dos frases (se recortan solas), saludos de
-  una palabra (*«Dígame»*, *«Adelante»*) y voz un poco más ágil.
+- ✋ **Tocá el círculo para cortarlo**: mientras habla o escucha, un toque lo
+  detiene y escucha de inmediato (como tocar la onda de Siri).
+- ⚡ **Respuestas cortas y ágiles**: máximo dos frases cortadas **en el borde
+  de una palabra**, saludos de una palabra (*«Dígame»*, *«Adelante»*), voz a
+  1.08 de ritmo y micrófono que corta el silencio en 5 s en vez de 8.
 - 💬 **Saludos cortos**: sin la frase «¿En qué le puedo ayudar, señor Jesús?».
 - 🔎 **Google**: *«Buscá recetas de pasta en Google»*, *«Abrí Google»*.
 - 💬 **Mensajes**: *«Abrí mensajes»* (SMS) y *«Escribile a María en WhatsApp»*
@@ -116,7 +121,7 @@ círculo sin activar la escucha).
 1. Decí **«Oye Batman»** (funciona con el celular en el bolsillo; o tocá el
    círculo para una prueba rápida).
 2. La app saluda con una frase **corta y variada** según la hora, por ejemplo:
-   *«Buenas tardes, señor Jesús. Dígame.»* (estilo Siri: sin rodeos).
+   *«Buenas tardes. Dígame.»* o *«Aquí estoy.»* (estilo Siri: sin rodeos).
 3. **Solo cuando termina de hablar** abre el micrófono (`UtteranceProgressListener.onDone`).
 4. Decí la orden → se ejecuta o se responde en voz alta (2-3 oraciones) con la
    **voz humana** de la nube.
@@ -125,6 +130,8 @@ círculo sin activar la escucha).
 6. **Modo Siri**: después de responder te **sigue escuchando** unos turnos más
    (hasta 3) sin tener que repetir «Oye Batman»; si guardás silencio, vuelve
    al reposo callado.
+7. **Tocá el círculo** cuando está hablando o escuchando para **cortarlo** y
+   que escuche de inmediato; el **«×»** detiene el asistente.
 
 Ejemplos de órdenes:
 
