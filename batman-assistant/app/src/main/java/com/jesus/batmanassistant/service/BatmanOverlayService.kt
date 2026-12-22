@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -27,8 +28,10 @@ import androidx.core.content.ContextCompat
 import com.jesus.batmanassistant.R
 import com.jesus.batmanassistant.brain.AssistantBrainClient
 import com.jesus.batmanassistant.brain.CommandRouter
+import com.jesus.batmanassistant.data.AppPrefs
 import com.jesus.batmanassistant.data.CommandLog
 import com.jesus.batmanassistant.data.SecureStore
+import com.jesus.batmanassistant.perms.PermissionChecker
 import com.jesus.batmanassistant.overlay.BatCircleView
 import com.jesus.batmanassistant.overlay.CircleMode
 import com.jesus.batmanassistant.overlay.CircleSpec
@@ -65,6 +68,7 @@ class BatmanOverlayService : android.app.Service() {
         const val ACTION_START = "com.jesus.batmanassistant.START"
         const val ACTION_TEST = "com.jesus.batmanassistant.TEST"
         const val ACTION_STOP = "com.jesus.batmanassistant.STOP"
+        const val ACTION_REFRESH = "com.jesus.batmanassistant.REFRESH"
 
         /** Silencios seguidos antes de volver al reposo sin hablar. */
         const val MAX_SILENT_ATTEMPTS = 4
@@ -74,9 +78,13 @@ class BatmanOverlayService : android.app.Service() {
 
         /** Estado observable por la pantalla de configuración. */
         val isActive = MutableStateFlow(false)
+
+        /** La exención de batería se pide una sola vez por proceso. */
+        private var batteryAsked = false
     }
 
     private lateinit var windowManager: WindowManager
+    private lateinit var prefs: AppPrefs
     private var circle: BatCircleView? = null
 
     /** Ventana de toques (pequeña, solo el círculo): la visual no toca nada. */
@@ -107,6 +115,7 @@ class BatmanOverlayService : android.app.Service() {
         super.onCreate()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         secure = SecureStore(this)
+        prefs = AppPrefs(this)
 
         val brain = AssistantBrainClient(apiKeyProvider = { secure.brainKey() })
         router = CommandRouter(this, brain)
@@ -133,15 +142,24 @@ class BatmanOverlayService : android.app.Service() {
 
         when (intent?.action) {
             ACTION_STOP -> {
+                prefs.serviceEnabled = false   // apagado a mano: no reactivar al prender
                 stopSelf()
                 return START_NOT_STICKY
             }
+            ACTION_REFRESH -> {
+                // Reaplica la configuración al instante (círculo oculto/visible)
+                startAsForeground()
+                updateCircleVisibility()
+                return START_STICKY
+            }
             ACTION_TEST -> {
+                prefs.serviceEnabled = true
                 startAsForeground()
                 showCircle()
                 activate("prueba manual")
             }
-            else -> {   // ACTION_START o reinicio del sistema (intent nulo)
+            else -> {   // ACTION_START, arranque tras actualizar o reinicio del sistema
+                prefs.serviceEnabled = true
                 startAsForeground()
                 showCircle()
                 startWakeWord()
@@ -212,6 +230,7 @@ class BatmanOverlayService : android.app.Service() {
                 }
             }
             isActive.value = true
+            requestBatteryExemption()
         } catch (t: Throwable) {
             Log.e(TAG, "No se pudo iniciar en primer plano", t)
             stopSelf()
@@ -304,7 +323,12 @@ class BatmanOverlayService : android.app.Service() {
 
         // 2) Ventana de toques (solo el disco)
         val touch = CircleTouchView(this)
-        touch.onClose = { stopSelf() }
+        touch.onClose = {
+            // Cerrar con la «×» es un apagado a mano: no debe reencenderse
+            // solo al prender el celular.
+            prefs.serviceEnabled = false
+            stopSelf()
+        }
         touch.onTrigger = { onCircleTap() }
         val touchParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -330,16 +354,62 @@ class BatmanOverlayService : android.app.Service() {
             windowManager.addView(touch, touchParams)
             circle = visual
             touchWindow = touch
+            updateCircleVisibility()
         } catch (t: Throwable) {
             Log.e(TAG, "No se pudo agregar el círculo", t)
             stopSelf()
         }
     }
 
+    /**
+     * Modo del círculo + visibilidad según el modo discreto: en reposo el
+     * círculo **no se ve ni se toca** (el celular luce normal en segundo
+     * plano) y aparece en cuanto se activa con «Oye Batman».
+     */
+    private fun setMode(mode: CircleMode) {
+        circle?.setMode(mode)
+        updateCircleVisibility()
+    }
+
+    /** Oculta/muestra las dos ventanas del círculo según la preferencia. */
+    private fun updateCircleVisibility() {
+        val visual = circle ?: return
+        val touch = touchWindow ?: return
+        val hide = prefs.stealthCircle && visual.currentMode() == CircleMode.IDLE
+        val visibility = if (hide) android.view.View.GONE else android.view.View.VISIBLE
+        if (visual.visibility != visibility) {
+            visual.visibility = visibility
+            touch.visibility = visibility
+        }
+    }
+
+    /**
+     * Pide al sistema **no matar la escucha por ahorro de batería**: es lo
+     * que mantiene «Oye Batman» vivo con el celular en el bolsillo y la
+     * pantalla apagada. Se pide una sola vez por proceso.
+     */
+    private fun requestBatteryExemption() {
+        if (batteryAsked) return
+        if (PermissionChecker.ignoringBatteryOptimizations(this)) return
+        batteryAsked = true
+        try {
+            startActivity(
+                Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:$packageName")
+                )
+            )
+        } catch (t: Throwable) {
+            // Si el sistema lo bloquea (arranque en segundo plano), no pasa
+            // nada: la fila de permisos de la app sigue ofreciéndolo.
+            Log.i(TAG, "No se pudo pedir la exención de batería: $t")
+        }
+    }
+
     // ------------------------------------------------- flujo voz completo
     private fun startWakeWord() {
         if (busy) return
-        circle?.setMode(CircleMode.IDLE)
+        setMode(CircleMode.IDLE)
         wake.stop()
         wake.start { activate("palabra clave «Oye Batman»") }
     }
@@ -361,7 +431,7 @@ class BatmanOverlayService : android.app.Service() {
         mainHandler.removeCallbacksAndMessages(null)   // cancela reintentos
         vibrateOnce()
         circle?.setLevel(0f)
-        circle?.setMode(CircleMode.LISTENING)
+        setMode(CircleMode.LISTENING)
         startListeningAfterGreeting(flowGen)
     }
 
@@ -383,7 +453,7 @@ class BatmanOverlayService : android.app.Service() {
         wake.stop()          // libera el micrófono para el TTS/STT
         vibrateOnce()
         circle?.setLevel(0f)
-        circle?.setMode(CircleMode.SPEAKING)
+        setMode(CircleMode.SPEAKING)
         silentAttempts = 0
         followUpTurns = 0
 
@@ -395,14 +465,14 @@ class BatmanOverlayService : android.app.Service() {
 
     private fun startListeningAfterGreeting(gen: Int) {
         if (gen != flowGen) return
-        circle?.setMode(CircleMode.LISTENING)
+        setMode(CircleMode.LISTENING)
         speech.listen(
             onResult = { text ->
                 if (gen == flowGen) handleCommand(text, gen)
             },
             onError = { message ->
                 if (gen == flowGen) {
-                    circle?.setMode(CircleMode.SPEAKING)
+                    setMode(CircleMode.SPEAKING)
                     voice.speak(message) {
                         if (gen == flowGen) resumeListening(gen)
                     }
@@ -441,7 +511,7 @@ class BatmanOverlayService : android.app.Service() {
             CommandLog.add(this@BatmanOverlayService, text, result.spoken)
 
             circle?.setLevel(0f)
-            circle?.setMode(CircleMode.SPEAKING)
+            setMode(CircleMode.SPEAKING)
             voice.speak(shorten(result.spoken)) {
                 if (gen != flowGen) return@speak
                 if (result.stopService) {
@@ -479,7 +549,7 @@ class BatmanOverlayService : android.app.Service() {
     private fun resumeListening(gen: Int) {
         if (gen != flowGen) return
         busy = false
-        circle?.setMode(CircleMode.IDLE)
+        setMode(CircleMode.IDLE)
         startWakeWord()
     }
 

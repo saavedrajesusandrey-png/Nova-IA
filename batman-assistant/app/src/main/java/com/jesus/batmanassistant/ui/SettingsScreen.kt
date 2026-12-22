@@ -76,6 +76,12 @@ import com.jesus.batmanassistant.ui.theme.BatmanColors
 import com.jesus.batmanassistant.wake.VoskModel
 
 /**
+ * Permisos sin los cuales el servicio no puede arrancar. Todo lo demás es
+ * opcional y no bloquea la activación.
+ */
+private val BLOCKING_IDS = setOf("mic", "overlay", "notifications")
+
+/**
  * Punto de entrada de la UI: conecta permisos, estado del servicio y las
  * zonas protegidas con el checklist de la pantalla principal.
  */
@@ -112,6 +118,7 @@ fun SettingsRoute(activity: FragmentActivity) {
             "mic" -> singlePermission.launch(Manifest.permission.RECORD_AUDIO)
             "camera" -> singlePermission.launch(Manifest.permission.CAMERA)
             "contacts" -> singlePermission.launch(Manifest.permission.READ_CONTACTS)
+            "phone" -> singlePermission.launch(Manifest.permission.CALL_PHONE)
             "notifications" ->
                 if (Build.VERSION.SDK_INT >= 33) {
                     singlePermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -135,6 +142,7 @@ fun SettingsRoute(activity: FragmentActivity) {
 
     val appPrefs = remember { AppPrefs(activity) }
     var humanVoice by remember { mutableStateOf(appPrefs.humanVoice) }
+    var stealthCircle by remember { mutableStateOf(appPrefs.stealthCircle) }
     val voskStatus by VoskModel.status.collectAsState()
 
     fun startService() {
@@ -144,7 +152,12 @@ fun SettingsRoute(activity: FragmentActivity) {
     }
 
     fun stopService() {
-        activity.stopService(Intent(activity, BatmanOverlayService::class.java))
+        // Se manda la acción STOP (no stopService) para que el servicio
+        // registre que el usuario lo apagó a mano y no lo reencienda solo.
+        activity.startService(
+            Intent(activity, BatmanOverlayService::class.java)
+                .setAction(BatmanOverlayService.ACTION_STOP)
+        )
     }
 
     fun testOverlay() {
@@ -164,6 +177,19 @@ fun SettingsRoute(activity: FragmentActivity) {
             appPrefs.humanVoice = value
             humanVoice = value
         },
+        stealthCircle = stealthCircle,
+        onStealthChange = { value ->
+            appPrefs.stealthCircle = value
+            stealthCircle = value
+            // Si el servicio está corriendo, le pedimos que aplique el cambio
+            // al instante (oculta/muestra el círculo sin reiniciar nada).
+            if (serviceActive) {
+                activity.startService(
+                    Intent(activity, BatmanOverlayService::class.java)
+                        .setAction(BatmanOverlayService.ACTION_REFRESH)
+                )
+            }
+        },
         voskStatus = voskStatus,
         activity = activity
     )
@@ -179,11 +205,17 @@ private fun SettingsScreen(
     onRequestPermission: (PermItem) -> Unit,
     humanVoice: Boolean,
     onHumanVoiceChange: (Boolean) -> Unit,
+    stealthCircle: Boolean,
+    onStealthChange: (Boolean) -> Unit,
     voskStatus: VoskModel.Status,
     activity: FragmentActivity
 ) {
     var warning by remember { mutableStateOf<String?>(null) }
     val missing = items.filterNot { it.granted }
+    // Sin estos tres el asistente no puede funcionar y el arranque se bloquea.
+    // Los demás (batería, cámara, contactos, teléfono…) son opcionales: se
+    // piden con un toque y nunca impiden encender el servicio.
+    val blocking = missing.filter { it.id in BLOCKING_IDS }
 
     Column(
         modifier = Modifier
@@ -222,9 +254,9 @@ private fun SettingsScreen(
                 Switch(
                     checked = serviceActive,
                     onCheckedChange = { on ->
-                        if (on && missing.isNotEmpty()) {
+                        if (on && blocking.isNotEmpty()) {
                             warning = "Faltan permisos: " +
-                                missing.joinToString(", ") { it.label }
+                                blocking.joinToString(", ") { it.label }
                         } else {
                             warning = null
                             onToggleService(on)
@@ -266,8 +298,8 @@ private fun SettingsScreen(
             onClick = {
                 if (serviceActive) {
                     onToggleService(false)
-                } else if (missing.isNotEmpty()) {
-                    warning = "Otorgá primero: " + missing.joinToString(", ") { it.label }
+                } else if (blocking.isNotEmpty()) {
+                    warning = "Otorgá primero: " + blocking.joinToString(", ") { it.label }
                 } else {
                     warning = null
                     onToggleService(true)
@@ -363,6 +395,38 @@ private fun SettingsScreen(
                             lineHeight = 15.sp
                         )
                     }
+                }
+
+                HorizontalDivider(
+                    color = BatmanColors.Border,
+                    modifier = Modifier.padding(vertical = 10.dp)
+                )
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "Círculo oculto en segundo plano",
+                            color = BatmanColors.TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "El teléfono se ve normal, sin logo flotante: el círculo " +
+                                "aparece solo al decir «Oye Batman» y se oculta al volver " +
+                                "al reposo. Desactivalo si lo querés ver siempre.",
+                            color = BatmanColors.TextSecondary,
+                            fontSize = 11.5.sp,
+                            lineHeight = 15.sp
+                        )
+                    }
+                    Switch(
+                        checked = stealthCircle,
+                        onCheckedChange = onStealthChange,
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = BatmanColors.Accent,
+                            checkedThumbColor = Color(0xFF141414)
+                        )
+                    )
                 }
             }
         }

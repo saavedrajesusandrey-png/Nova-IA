@@ -34,7 +34,13 @@ class AssistantBrainClient(
     /** Pregunta en lenguaje natural → respuesta corta para TTS. */
     suspend fun ask(question: String): String = withContext(Dispatchers.IO) {
         val key = apiKeyProvider().trim()
-        if (key.isEmpty()) return@withContext NO_KEY
+        if (key.isEmpty()) {
+            // Sin clave de Gemini: se contesta con la respuesta instantánea
+            // de DuckDuckGo (gratis y sin clave) para que siempre haya
+            // una respuesta hablada; si tampoco hay, se pide la clave.
+            ddgAnswer(question)?.let { return@withContext it }
+            return@withContext NO_KEY
+        }
 
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
 
@@ -85,6 +91,44 @@ class AssistantBrainClient(
         } catch (t: Throwable) {
             "No pude conectar con la búsqueda, señor. Verificá internet."
         }
+    }
+
+    /**
+     * Respuesta instantánea sin clave (DuckDuckGo / Wikipedia): sirve para
+     * contestar «¿qué es X?», «¿quién es Y?»… cuando no hay clave Gemini.
+     */
+    private fun ddgAnswer(question: String): String? = try {
+        val url = "https://api.duckduckgo.com/?q=" +
+            java.net.URLEncoder.encode(question, "UTF-8") +
+            "&format=json&no_html=1&skip_disambig=1"
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", "BatmanAssistant/1.2")
+            .build()
+
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return@use null
+            val root = JSONObject(response.body?.string() ?: return@use null)
+            val text = listOf(root.optString("Answer"), root.optString("AbstractText"))
+                .firstOrNull { it.isNotBlank() }
+                ?: root.optString("Definition").takeIf { it.isNotBlank() }
+                ?: root.optJSONArray("RelatedTopics")?.optJSONObject(0)?.optString("Text")
+                    .takeIf { !it.isNullOrBlank() }
+                ?: return@use null
+            tidyAnswer(text)
+        }
+    } catch (t: Throwable) {
+        null
+    }
+
+    /** Deja la respuesta lista para TTS: dos frases y ~220 caracteres. */
+    private fun tidyAnswer(text: String): String {
+        val clean = text.replace(Regex("\\s+"), " ").trim()
+        val twoSentences = clean.split(Regex("(?<=[.!?])\\s+")).take(2).joinToString(" ")
+        if (twoSentences.length <= 220) return twoSentences
+        val cut = twoSentences.lastIndexOf(' ', 217)
+        return (if (cut > 60) twoSentences.take(cut) else twoSentences.take(217))
+            .trimEnd() + "…"
     }
 
     /** Extrae el texto de los candidatos (soporta varias partes). */

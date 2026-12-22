@@ -17,7 +17,29 @@ class AppPrefs(context: Context) {
             prefs.edit().putBoolean(KEY_HUMAN_VOICE, value).apply()
         }
 
+    /**
+     * Modo discreto: el círculo **no se ve en segundo plano** y solo aparece
+     * cuando el asistente se activa («Oye Batman» o un toque).
+     */
+    var stealthCircle: Boolean
+        get() = prefs.getBoolean(KEY_STEALTH_CIRCLE, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_STEALTH_CIRCLE, value).apply()
+        }
+
+    /**
+     * Último estado pedido por el usuario: permite que el servicio vuelva a
+     * encender solo al prender el celular o tras actualizar la app.
+     */
+    var serviceEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SERVICE_ENABLED, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_SERVICE_ENABLED, value).apply()
+        }
+
     private companion object {
         const val KEY_HUMAN_VOICE = "human_voice"
+        const val KEY_STEALTH_CIRCLE = "stealth_circle"
+        const val KEY_SERVICE_ENABLED = "service_enabled"
     }
 }

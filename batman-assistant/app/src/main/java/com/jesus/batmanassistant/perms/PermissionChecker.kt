@@ -87,6 +87,22 @@ object PermissionChecker {
                 granted = has(context, Manifest.permission.READ_CONTACTS)
             )
         )
+        add(
+            PermItem(
+                id = "phone",
+                label = "Teléfono (llamadas)",
+                detail = "«Llamá al 300 555 1234» marca directo, sin tocar nada",
+                granted = has(context, Manifest.permission.CALL_PHONE)
+            )
+        )
+        add(
+            PermItem(
+                id = "boot",
+                label = "Inicio automático",
+                detail = "Vuelve a encender solo al prender el celular o actualizar la app",
+                granted = has(context, Manifest.permission.RECEIVE_BOOT_COMPLETED)
+            )
+        )
     }
 
     fun missing(context: Context): List<PermItem> = checklist(context).filterNot { it.granted }

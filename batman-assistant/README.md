@@ -23,15 +23,37 @@ saludo en voz alta, escucha, acción real o búsqueda en vivo.
 - ✋ **Tocá el círculo para cortarlo**: mientras habla o escucha, un toque lo
   detiene y escucha de inmediato (como tocar la onda de Siri).
 - ⚡ **Respuestas cortas y ágiles**: máximo dos frases cortadas **en el borde
-  de una palabra**, saludos de una palabra (*«Dígame»*, *«Adelante»*), voz a
-  1.08 de ritmo y micrófono que corta el silencio en 5 s en vez de 8.
-- 💬 **Saludos cortos**: sin la frase «¿En qué le puedo ayudar, señor Jesús?».
+  de una palabra**, saludos cortos y micrófono que corta el silencio en 5 s
+  en vez de 8.
+- 💬 **Saludos con la pregunta bien formulada**: *«Buenas tardes. ¿En qué
+  puedo ayudarle?»*, *«Aquí estoy. ¿En qué puedo colaborar?»*.
+- 👔 **Voz de Batman (hombre)**: tono grave (0.68), voz masculina en español
+  si el teléfono la trae, y en la nube la voz masculina **Fenrir** de Gemini
+  (con respaldo automático si el modelo no la conoce).
+- 🕶️ **Círculo oculto en segundo plano** (opción activada por defecto): el
+  celular luce **normal**, sin logo flotante; el círculo aparece solo al decir
+  «Oye Batman» o al tocarlo, y desaparece al volver al reposo.
+- 🔋 **Segundo plano permanente**: pide **exención de optimización de
+  batería** solo (para que el sistema no mate la escucha), usa
+  `stopWithTask="false"` (el gesto de cerrar la app no lo apaga) y vuelve a
+  encender **solo** al prender el celular o tras actualizar la app — nunca si
+  lo apagaste a mano.
+- 📞 **Llamadas directas**: *«Llamá al 300 555 1234»* o *«Llamá a María»*
+  (busca el contacto) marca directo con el permiso **Teléfono**; sin él, abre
+  el marcador con el número cargado.
+- ☁️ **Preguntas a la nube**: Gemini con búsqueda de Google si hay clave; si
+  no, responde con la **respuesta instantánea gratis de DuckDuckGo** en vez de
+  quedarse sin contestar.
 - 🔎 **Google**: *«Buscá recetas de pasta en Google»*, *«Abrí Google»*.
 - 💬 **Mensajes**: *«Abrí mensajes»* (SMS) y *«Escribile a María en WhatsApp»*
   (busca el contacto y abre el chat).
 - 📱 **Control del teléfono**: batería, WiFi, Bluetooth, ubicación, silencio,
   vibración, datos móviles y brillo por voz.
-- ⚙️ En la app: switch **«Voz humana (nube)»** y estado del motor de escucha.
+- ⚙️ **Permisos completos** en la app (micrófono, superposición,
+  notificaciones, batería, cámara, contactos, teléfono e inicio automático);
+  solo los tres esenciales bloquean el arranque, el resto es opcional.
+- ⚙️ En la app: switch **«Voz humana (nube)»**, **«Círculo oculto en segundo
+  plano»** y estado del motor de escucha.
 
 > **v1.1:** voz humana en la nube (Gemini → Google Translate → sistema) y
 > escucha offline **Vosk** (39 MB, una sola vez) para «Oye Batman» con el
@@ -120,8 +142,9 @@ círculo sin activar la escucha).
 
 1. Decí **«Oye Batman»** (funciona con el celular en el bolsillo; o tocá el
    círculo para una prueba rápida).
-2. La app saluda con una frase **corta y variada** según la hora, por ejemplo:
-   *«Buenas tardes. Dígame.»* o *«Aquí estoy.»* (estilo Siri: sin rodeos).
+2. La app saluda con una frase **corta y variada** según la hora, con la
+   pregunta bien formulada: *«Buenas tardes. ¿En qué puedo ayudarle?»* o
+   *«Aquí estoy. ¿En qué puedo colaborar?»*.
 3. **Solo cuando termina de hablar** abre el micrófono (`UtteranceProgressListener.onDone`).
 4. Decí la orden → se ejecuta o se responde en voz alta (2-3 oraciones) con la
    **voz humana** de la nube.
@@ -143,7 +166,7 @@ Ejemplos de órdenes:
 | Dispositivo | *«¿Cuánta batería queda?»*, *«Abrí WiFi»*, *«Modo vibración»*, *«Abrí Bluetooth»*, *«Abrí ubicación»* |
 | Alarmas | *«Poné una alarma a las 7:30»*, *«Despiértame a las 8»* |
 | Temporizador | *«Temporizador de 10 minutos»* |
-| Llamadas | *«Llamá al 300 555 1234»*, *«WhatsApp al 3005551234»* |
+| Llamadas | *«Llamá al 300 555 1234»*, *«Llamá a María»*, *«WhatsApp al 3005551234»* |
 | Música | *«Reproducí»*, *«Pausa»*, *«Siguiente canción»*, *«Subí el volumen»* |
 | Linterna | *«Encendé la linterna»*, *«Apagá la linterna»* |
 | Info | *«¿Qué hora es?»*, *«¿Qué día es hoy?»* |

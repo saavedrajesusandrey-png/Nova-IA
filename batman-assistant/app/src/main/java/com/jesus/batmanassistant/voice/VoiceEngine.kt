@@ -25,9 +25,9 @@ class VoiceEngine(
     brainKey: () -> String = { "" }
 ) {
 
-    /** pitch grave (0.85) y ritmo ágil tipo Siri (1.08). */
-    var pitch: Float = 0.85f
-    var speechRate: Float = 1.08f
+    /** Voz de Batman: grave (0.68) y pausada (1.0) para que suene imponente. */
+    var pitch: Float = 0.68f
+    var speechRate: Float = 1.0f
 
     /** true mientras el asistente está hablando (para animar el círculo). */
     var onSpeakingChanged: ((Boolean) -> Unit)? = null
@@ -62,8 +62,9 @@ class VoiceEngine(
                     }
                 }
 
-                engine.setPitch(pitch)
-                engine.setSpeechRate(speechRate)
+                pickMaleVoice(engine)   // primero la voz…
+                engine.setPitch(pitch)   // …y después tono y ritmo (pueden
+                engine.setSpeechRate(speechRate)  // reiniciarse al cambiar de voz)
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
                         main.post { onSpeakingChanged?.invoke(true) }
@@ -175,6 +176,28 @@ class VoiceEngine(
     }
 
     fun isSpeaking(): Boolean = tts?.isSpeaking == true
+
+    /**
+     * Elige una **voz masculina en español** si el trae la tiene (los
+     * teléfonos suelen venir con una sola voz; si no hay, se queda con la
+     * predeterminada y el `pitch` grave hace el resto).
+     */
+    private fun pickMaleVoice(engine: TextToSpeech) {
+        try {
+            val spanish = engine.voices?.filter { it.locale.language == "es" }.orEmpty()
+            if (spanish.isEmpty()) return
+            val male = spanish.firstOrNull {
+                it.name.contains("male", ignoreCase = true) && !it.isNetworkConnectionRequired
+            } ?: spanish.firstOrNull { it.name.contains("male", ignoreCase = true) }
+                ?: spanish.firstOrNull {
+                    !it.name.contains("female", ignoreCase = true) && !it.isNetworkConnectionRequired
+                }
+                ?: return
+            engine.voice = male
+        } catch (_: Throwable) {
+            // Algunos motores no exponen voces: sin problema, sigue el pitch.
+        }
+    }
 
     fun shutdown() {
         currentToken++      // anula cualquier callback de frase en curso

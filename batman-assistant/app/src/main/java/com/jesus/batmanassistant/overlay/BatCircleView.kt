@@ -124,7 +124,8 @@ class BatCircleView @JvmOverloads constructor(
             if (mode == CircleMode.LISTENING) levelTarget *= Math.pow(0.94, (dt * 60.0)).toFloat()
             phase += dt
 
-            invalidate()
+            // Con el círculo oculto (modo discreto) no hay nada que redibujar.
+            if (visibility == VISIBLE) invalidate()
             Choreographer.getInstance().postFrameCallback(this)
         }
     }

@@ -219,7 +219,12 @@ class NaturalVoice(
 
     // ----------------------------------------------------------- Gemini TTS
 
-    private fun geminiTts(text: String, key: String): File? = try {
+    private fun geminiTts(text: String, key: String): File? =
+        // Voz masculina y grave de Batman; si el modelo no la conoce, se
+        // reintenta con la anterior antes de caer al TTS de Google.
+        geminiTts(text, key, GEMINI_VOICE) ?: geminiTts(text, key, GEMINI_VOICE_FALLBACK)
+
+    private fun geminiTts(text: String, key: String, voice: String): File? = try {
         val body = JSONObject().apply {
             put(
                 "contents",
@@ -240,7 +245,7 @@ class NaturalVoice(
                             "voiceConfig",
                             JSONObject().put(
                                 "prebuiltVoiceConfig",
-                                JSONObject().put("voiceName", GEMINI_VOICE)
+                                JSONObject().put("voiceName", voice)
                             )
                         )
                     )
@@ -366,7 +371,9 @@ class NaturalVoice(
         const val TAG = "NaturalVoice"
         const val GEMINI_TTS_URL =
             "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent"
-        const val GEMINI_VOICE = "Kore"
+        /** Voz masculina y grave (Batman); si falla, se usa la respaldaria. */
+        const val GEMINI_VOICE = "Fenrir"
+        const val GEMINI_VOICE_FALLBACK = "Kore"
         const val JSON_TYPE = "application/json"
         val SAMPLE_RATE = Regex("sample_rate=(\\d+)")
     }

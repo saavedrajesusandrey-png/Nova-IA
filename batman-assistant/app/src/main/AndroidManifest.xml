@@ -31,6 +31,12 @@
     <!-- ===== CONTACTOS (WhatsApp: «escribe a María en WhatsApp») ===== -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
 
+    <!-- ===== LLAMADAS: marcado directo por voz («Llamá al 300…») ===== -->
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+
+    <!-- ===== SEGUNDO PLANO: arrancar al encender y tras actualizar ===== -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <uses-feature android:name="android.hardware.microphone" android:required="true" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
@@ -46,6 +52,10 @@
         </intent>
         <intent>
             <action android:name="android.intent.action.DIAL" />
+            <data android:scheme="tel" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.CALL" />
             <data android:scheme="tel" />
         </intent>
         <package android:name="com.whatsapp" />
@@ -84,10 +94,22 @@
         <service
             android:name=".service.BatmanOverlayService"
             android:exported="false"
+            android:stopWithTask="false"
             android:foregroundServiceType="microphone|specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Asistente de voz personal con deteccion de palabra clave en el dispositivo, uso exclusivo del dueno del telefono." />
         </service>
+
+        <!-- Segundo plano: vuelve a encender solo al prender el celular o
+             tras actualizar la app, si el usuario lo había activado. -->
+        <receiver
+            android:name=".service.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

@@ -182,15 +182,36 @@ class CommandRouter(
     private fun llamada(q: String): Result? {
         if (!q.contains("llam") && !q.contains("marcar") && !q.contains("marca ")) return null
 
-        val number = PHONE_REGEX.find(q)?.groupValues?.get(1)
-            ?: return Result("Necesito el número, señor. Dígalo completo.")
+        // Número hablado («llamá al 300 555 1234») o contacto guardado
+        // («llamá a María» → busca el teléfono en tus contactos).
+        val spokenNumber = PHONE_REGEX.find(q)?.groupValues?.get(1)
+        val who: String
+        val number: String
 
-        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number"))
+        if (spokenNumber != null) {
+            number = spokenNumber
+            who = spokenNumber
+        } else {
+            val name = CALL_NAME_REGEX.find(q)?.groupValues?.get(1)?.trim().orEmpty()
+            if (name.length < 3) {
+                return Result("Necesito el número, señor. Dígalo completo.")
+            }
+            number = findContactNumber(name)
+                ?: return Result("No encuentro a $name en tus contactos, señor.")
+            who = name
+        }
+
+        // Con permiso marca directo; sin él, abre el marcador con el número.
+        val direct = context.checkSelfPermission(android.Manifest.permission.CALL_PHONE) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+
+        val intent = Intent(if (direct) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.parse("tel:$number"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         return try {
             context.startActivity(intent)
-            Result("Marcando $number, señor.")
+            if (direct) Result("Llamando a $who, señor.")
+            else Result("Abriendo el marcador para $who, señor.")
         } catch (t: Throwable) {
             Result("No pude abrir el marcador, señor.")
         }
@@ -303,8 +324,7 @@ class CommandRouter(
                 .putExtra("query", query)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             launchGoogle != null -> launchGoogle
-            else -> Intent("android.intent.action.WEB_SEARCH")
-                .putExtra("query", "noticias")
+            else -> Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
 
@@ -313,10 +333,14 @@ class CommandRouter(
             if (query.isNotEmpty()) Result("Buscando $query en Google, señor.")
             else Result("Abriendo Google, señor.")
         } catch (t: Throwable) {
-            // Respaldo: navegador con la búsqueda
+            // Respaldo: navegador con la búsqueda (o la portada de Google)
             try {
-                val url = "https://www.google.com/search?q=" +
-                    java.net.URLEncoder.encode(query.ifEmpty { "noticias" }, "UTF-8")
+                val url = if (query.isNotEmpty()) {
+                    "https://www.google.com/search?q=" +
+                        java.net.URLEncoder.encode(query, "UTF-8")
+                } else {
+                    "https://www.google.com"
+                }
                 context.startActivity(
                     Intent(Intent.ACTION_VIEW, Uri.parse(url))
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -569,6 +593,11 @@ class CommandRouter(
         val CONTACT_NAME_REGEX = Regex(
             "(?:escribe|manda|envia|enviar|mensaje a|mensajes de|habla con|conversa con|abre whatsapp de|whatsapp de|wsp de)" +
                 "\\s+(?:a|al|con|de|del)?\\s*([a-záéíóúñ][a-záéíóúñ ]{2,30})"
+        )
+
+        /** «llamá a María», «marca a Juan» → nombre del contacto a llamar. */
+        val CALL_NAME_REGEX = Regex(
+            "(?:llam|marca|marcar)\\w*\\s+(?:a|al)?\\s*([a-záéíóúñ][a-záéíóúñ ]{2,30})"
         )
 
         /** Quita el verbo y «google» de la consulta de búsqueda. */
