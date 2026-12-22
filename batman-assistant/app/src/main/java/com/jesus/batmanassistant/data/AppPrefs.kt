@@ -37,9 +37,20 @@ class AppPrefs(context: Context) {
             prefs.edit().putBoolean(KEY_SERVICE_ENABLED, value).apply()
         }
 
+    /**
+     * Momento de la última consulta de actualización: el servicio la repite
+     * como máximo una vez por día (no gastar datos ni batería de más).
+     */
+    var lastUpdateCheck: Long
+        get() = prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L)
+        set(value) {
+            prefs.edit().putLong(KEY_LAST_UPDATE_CHECK, value).apply()
+        }
+
     private companion object {
         const val KEY_HUMAN_VOICE = "human_voice"
         const val KEY_STEALTH_CIRCLE = "stealth_circle"
         const val KEY_SERVICE_ENABLED = "service_enabled"
+        const val KEY_LAST_UPDATE_CHECK = "last_update_check"
     }
 }

@@ -35,6 +35,7 @@ import com.jesus.batmanassistant.biometrics.BiometricGate
 import com.jesus.batmanassistant.ui.SettingsRoute
 import com.jesus.batmanassistant.ui.theme.BatmanColors
 import com.jesus.batmanassistant.ui.theme.BatmanTheme
+import com.jesus.batmanassistant.update.UpdateState
 
 /**
  * Pantalla inicial.
@@ -49,8 +50,17 @@ import com.jesus.batmanassistant.ui.theme.BatmanTheme
  */
 class MainActivity : FragmentActivity() {
 
+    companion object {
+        /** Extra que manda la notificación «Hay versión nueva». */
+        const val EXTRA_UPDATE = "update"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Aviso de actualización: si se llegó desde la notificación (o al
+        // abrir la app) se consulta la release y se muestra el aviso.
+        UpdateState.check(this)
 
         setContent {
             BatmanTheme {

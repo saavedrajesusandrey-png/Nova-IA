@@ -25,6 +25,7 @@ import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import com.jesus.batmanassistant.MainActivity
 import com.jesus.batmanassistant.R
 import com.jesus.batmanassistant.brain.AssistantBrainClient
 import com.jesus.batmanassistant.brain.CommandRouter
@@ -36,6 +37,8 @@ import com.jesus.batmanassistant.overlay.BatCircleView
 import com.jesus.batmanassistant.overlay.CircleMode
 import com.jesus.batmanassistant.overlay.CircleSpec
 import com.jesus.batmanassistant.overlay.CircleTouchView
+import com.jesus.batmanassistant.update.UpdateChecker
+import com.jesus.batmanassistant.update.UpdateState
 import com.jesus.batmanassistant.voice.Greetings
 import com.jesus.batmanassistant.voice.SpeechEngine
 import com.jesus.batmanassistant.voice.VoiceEngine
@@ -48,6 +51,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.Locale
 
 /**
  * Servicio en primer plano que:
@@ -64,6 +68,10 @@ class BatmanOverlayService : android.app.Service() {
         private const val TAG = "BatmanOverlay"
         private const val CHANNEL_ID = "batman_assistant"
         private const val NOTIF_ID = 47
+        private const val UPDATE_NOTIF_ID = 48
+
+        /** Consulta de actualización en segundo plano: 1 vez cada 20 horas. */
+        private const val UPDATE_CHECK_MS = 20L * 60L * 60L * 1000L
 
         const val ACTION_START = "com.jesus.batmanassistant.START"
         const val ACTION_TEST = "com.jesus.batmanassistant.TEST"
@@ -129,6 +137,63 @@ class BatmanOverlayService : android.app.Service() {
         VoskModel.ensure(this)
         scope.launch {
             VoskModel.status.collect { st -> notifyModelStatus(st) }
+        }
+
+        // Segundo plano: mira si hay versión nueva (1 vez cada 20 h) y avisa
+        // con una notificación que lleva directo a la actualización.
+        scope.launch { watchForUpdates() }
+    }
+
+    /**
+     * Consulta la release de GitHub cada [UPDATE_CHECK_MS]. Si sale una
+     * versión más nueva, publica una notificación con el botón «Actualizar»
+     * (todo desde la app: sin entrar al navegador ni bajar nada a mano).
+     *
+     * Si ya se conoce la versión disponible no se vuelve a preguntar.
+     */
+    private suspend fun watchForUpdates() {
+        while (true) {
+            try {
+                val now = System.currentTimeMillis()
+                if (now - prefs.lastUpdateCheck >= UPDATE_CHECK_MS) {
+                    prefs.lastUpdateCheck = now
+                    val update = UpdateChecker.check(this)
+                    if (update != null && UpdateState.available.value == null) {
+                        UpdateState.publish(update)
+                        notifyUpdate(update)
+                    }
+                }
+            } catch (t: Throwable) {
+                Log.i(TAG, "No se pudo consultar actualización: $t")
+            }
+            kotlinx.coroutines.delay(UPDATE_CHECK_MS)
+        }
+    }
+
+    /** Notificación discreta: «Hay versión nueva» → toque = app lista para instalar. */
+    private fun notifyUpdate(update: UpdateChecker.Available) {
+        try {
+            val open = Intent(this, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_UPDATE, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val pending = PendingIntent.getActivity(
+                this, 91,
+                open,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val mb = String.format(Locale.US, "%.1f", update.sizeBytes / 1024.0 / 1024.0)
+            val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.logo_bat)
+                .setContentTitle("Hay una versión nueva de Batman Assistant")
+                .setContentText("Tocá para actualizar ($mb MB).")
+                .setContentIntent(pending)
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .build()
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.notify(UPDATE_NOTIF_ID, notification)
+        } catch (t: Throwable) {
+            Log.i(TAG, "No se pudo publicar la notificación de actualización: $t")
         }
     }
 

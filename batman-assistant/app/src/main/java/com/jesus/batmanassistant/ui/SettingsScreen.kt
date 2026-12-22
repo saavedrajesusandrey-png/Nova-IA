@@ -36,6 +36,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -73,6 +74,8 @@ import com.jesus.batmanassistant.perms.PermItem
 import com.jesus.batmanassistant.perms.PermissionChecker
 import com.jesus.batmanassistant.service.BatmanOverlayService
 import com.jesus.batmanassistant.ui.theme.BatmanColors
+import com.jesus.batmanassistant.update.UpdateChecker
+import com.jesus.batmanassistant.update.UpdateState
 import com.jesus.batmanassistant.wake.VoskModel
 
 /**
@@ -140,6 +143,12 @@ fun SettingsRoute(activity: FragmentActivity) {
 
     val serviceActive by BatmanOverlayService.isActive.collectAsState()
 
+    // Aviso de actualización (estado compartido con el servicio en segundo plano)
+    val update by UpdateState.available.collectAsState()
+    val updateProgress by UpdateState.progress.collectAsState()
+    val updateInstalling by UpdateState.installing.collectAsState()
+    val updateError by UpdateState.error.collectAsState()
+
     val appPrefs = remember { AppPrefs(activity) }
     var humanVoice by remember { mutableStateOf(appPrefs.humanVoice) }
     var stealthCircle by remember { mutableStateOf(appPrefs.stealthCircle) }
@@ -191,6 +200,12 @@ fun SettingsRoute(activity: FragmentActivity) {
             }
         },
         voskStatus = voskStatus,
+        update = update,
+        updateProgress = updateProgress,
+        updateInstalling = updateInstalling,
+        updateError = updateError,
+        onUpdateInstall = { UpdateState.startInstall(activity) },
+        onUpdateDismiss = { UpdateState.dismiss() },
         activity = activity
     )
 }
@@ -208,6 +223,12 @@ private fun SettingsScreen(
     stealthCircle: Boolean,
     onStealthChange: (Boolean) -> Unit,
     voskStatus: VoskModel.Status,
+    update: UpdateChecker.Available?,
+    updateProgress: Int,
+    updateInstalling: Boolean,
+    updateError: String?,
+    onUpdateInstall: () -> Unit,
+    onUpdateDismiss: () -> Unit,
     activity: FragmentActivity
 ) {
     var warning by remember { mutableStateOf<String?>(null) }
@@ -226,6 +247,18 @@ private fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Header()
+
+        // ------------------------------------------------ actualización
+        if (update != null) {
+            UpdateCard(
+                update = update!!,
+                progress = updateProgress,
+                installing = updateInstalling,
+                error = updateError,
+                onInstall = onUpdateInstall,
+                onDismiss = onUpdateDismiss
+            )
+        }
 
         // ---------------------------------------------------- estado
         Card(
@@ -455,6 +488,111 @@ private fun voskStatusText(status: VoskModel.Status): String = when (status) {
     VoskModel.Status.LOADING -> "Cargando el modelo de voz…"
     VoskModel.Status.ERROR -> "Sin modelo: se usa el reconocimiento del sistema"
     VoskModel.Status.MISSING -> "Preparando el motor de escucha…"
+}
+
+/**
+ * Aviso de actualización: aparece solo cuando GitHub trae un APK más nuevo
+ * que el instalado. Con un toque se descarga (con barra de avance) y se abre
+ * el instalador del sistema: sin entrar al navegador ni bajar nada a mano.
+ */
+@Composable
+private fun UpdateCard(
+    update: UpdateChecker.Available,
+    progress: Int,
+    installing: Boolean,
+    error: String?,
+    onInstall: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val mb = "%.1f".format(java.util.Locale.US, update.sizeBytes / 1024.0 / 1024.0)
+    val downloading = progress in 0..100
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1A0B)),
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "🔔",
+                    fontSize = 20.sp,
+                    modifier = Modifier.padding(end = 10.dp)
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Actualización disponible",
+                        color = BatmanColors.Accent,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        text = "Nueva versión lista para instalar · $mb MB",
+                        color = BatmanColors.TextSecondary,
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp
+                    )
+                }
+            }
+
+            if (downloading) {
+                Spacer(Modifier.height(12.dp))
+                LinearProgressIndicator(
+                    progress = { progress / 100f },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = BatmanColors.Accent,
+                    trackColor = BatmanColors.Border
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Descargando… $progress%",
+                    color = BatmanColors.TextSecondary,
+                    fontSize = 12.sp
+                )
+            }
+
+            error?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(it, color = BatmanColors.Danger, fontSize = 12.5.sp, lineHeight = 17.sp)
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = onInstall,
+                    enabled = !downloading && !installing,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = BatmanColors.Accent,
+                        contentColor = Color(0xFF141414)
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (installing) "Abriendo…" else if (downloading) "Descargando" else "Actualizar",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp
+                    )
+                }
+                OutlinedButton(
+                    onClick = onDismiss,
+                    enabled = !downloading && !installing,
+                    modifier = Modifier.height(44.dp),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Después", fontSize = 14.sp, color = BatmanColors.TextSecondary)
+                }
+            }
+        }
+    }
 }
 
 @Composable

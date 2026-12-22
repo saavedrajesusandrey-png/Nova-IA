@@ -37,6 +37,9 @@
     <!-- ===== SEGUNDO PLANO: arrancar al encender y tras actualizar ===== -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- ===== ACTUALIZACIÓN PROPIA: instalar el APK nuevo desde la app ===== -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <uses-feature android:name="android.hardware.microphone" android:required="true" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
@@ -100,6 +103,17 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Asistente de voz personal con deteccion de palabra clave en el dispositivo, uso exclusivo del dueno del telefono." />
         </service>
+
+        <!-- Comparte el APK descargado con el instalador del sistema -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="com.jesus.batmanassistant.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <!-- Segundo plano: vuelve a encender solo al prender el celular o
              tras actualizar la app, si el usuario lo había activado. -->

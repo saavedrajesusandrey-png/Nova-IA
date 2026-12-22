@@ -9,8 +9,15 @@ saludo en voz alta, escucha, acción real o búsqueda en vivo.
 
 ---
 
-## ✨ Novedades (v1.2)
+## ✨ Novedades (v1.4)
 
+- 🔄 **Actualización automática desde la app**: la propia app mira si hay
+  versión nueva (en segundo plano, 1 vez cada 20 h) y avisa con una
+  **notificación** o con una **tarjeta «Actualización disponible»** dentro de
+  la app. Un toque en **«Actualizar»** baja el APK con **barra de avance** y
+  abre el instalador del sistema: **sin entrar al navegador ni bajar nada a
+  mano**. Si el sistema pide «instalar apps desconocidas», se habilita una
+  vez y listo.
 - 🦇 **Logo nuevo**: murciélago **blanco sobre negro** (diseño propio en alta
   resolución) en el icono, en la app y en el círculo flotante.
 - 🎨 **Círculo sin recuadro**: las ondas y el halo se dibujan completos (nada
@@ -68,6 +75,9 @@ saludo en voz alta, escucha, acción real o búsqueda en vivo.
 1. Abrí el link desde el celular → *Descargar*.
 2. Tocá el archivo descargado → *Instalar* (aceptá "fuentes desconocidas" si lo pide).
 3. Abrí la app → desbloqueá con huella/PIN → otorgá los permisos con un toque → *Activar servicio Oye Batman*.
+
+> **A partir de ahí ya no hace falta bajar nada a mano**: la app avisa sola
+> cuando sale una versión nueva y la instala con un toque (ver *Novedades*).
 
 > Cada cambio en esta carpeta regenera el APK solo con GitHub Actions
 > (`.github/workflows/build-apk.yml`) y lo publica en la release `v1.0.0`.
