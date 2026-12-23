@@ -6,6 +6,9 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.GLES20
 import android.provider.AlarmClock
 import android.view.KeyEvent
 import com.jesus.batmanassistant.data.AppPrefs
@@ -466,61 +469,60 @@ class CommandRouter(
     }
 
     private fun readGpuModel(): String {
-        val egl = android.opengl.EGL14
-        val display = egl.eglGetDisplay(android.opengl.EGL14.EGL_DEFAULT_DISPLAY)
-        if (display == android.opengl.EGL14.EGL_NO_DISPLAY) return ""
+        val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        if (display == EGL14.EGL_NO_DISPLAY) return ""
 
         val version = IntArray(2)
-        if (!egl.eglInitialize(display, version, 0, version, 1)) return ""
+        if (!EGL14.eglInitialize(display, version, 0, version, 1)) return ""
 
         val attribs = intArrayOf(
-            android.opengl.EGL14.EGL_RED_SIZE, 8,
-            android.opengl.EGL14.EGL_GREEN_SIZE, 8,
-            android.opengl.EGL14.EGL_BLUE_SIZE, 8,
-            android.opengl.EGL14.EGL_RENDERABLE_TYPE, 4,   // EGL_OPENGL_ES2_BIT
-            android.opengl.EGL14.EGL_NONE
+            EGL14.EGL_RED_SIZE, 8,
+            EGL14.EGL_GREEN_SIZE, 8,
+            EGL14.EGL_BLUE_SIZE, 8,
+            EGL14.EGL_RENDERABLE_TYPE, 4,   // EGL_OPENGL_ES2_BIT
+            EGL14.EGL_NONE
         )
-        val configs = arrayOfNulls<android.opengl.EGLConfig>(1)
+        val configs = arrayOfNulls<EGLConfig>(1)
         val num = IntArray(1)
-        val chosen = egl.eglChooseConfig(display, attribs, 0, configs, 0, 1, num, 0)
+        val chosen = EGL14.eglChooseConfig(display, attribs, 0, configs, 0, 1, num, 0)
         if (!chosen || num[0] == 0 || configs[0] == null) return ""
 
-        val contextAttribs = intArrayOf(0x3098, 2, android.opengl.EGL14.EGL_NONE) // ES2
-        val ctx = egl.eglCreateContext(display, configs[0],
-            android.opengl.EGL14.EGL_NO_CONTEXT, contextAttribs, 0)
-        if (ctx == android.opengl.EGL14.EGL_NO_CONTEXT) return ""
-
-        val surfaceAttribs = intArrayOf(
-            android.opengl.EGL14.EGL_WIDTH, 1,
-            android.opengl.EGL14.EGL_HEIGHT, 1,
-            android.opengl.EGL14.EGL_NONE
+        val ctx = EGL14.eglCreateContext(
+            display, configs[0], EGL14.EGL_NO_CONTEXT,
+            intArrayOf(0x3098, 2, EGL14.EGL_NONE), 0   // ES2
         )
-        val surface = egl.eglCreatePbufferSurface(display, configs[0], surfaceAttribs, 0)
-        if (surface == android.opengl.EGL14.EGL_NO_SURFACE) {
-            egl.eglDestroyContext(display, ctx)
+        if (ctx == EGL14.EGL_NO_CONTEXT) return ""
+
+        val surface = EGL14.eglCreatePbufferSurface(
+            display, configs[0],
+            intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0
+        )
+        if (surface == EGL14.EGL_NO_SURFACE) {
+            EGL14.eglDestroyContext(display, ctx)
             return ""
         }
 
-        egl.eglMakeCurrent(display, surface, surface, ctx)
-        val renderer = android.opengl.GLES20
-            .glGetString(android.opengl.GLES20.GL_RENDERER).orEmpty()
+        EGL14.eglMakeCurrent(display, surface, surface, ctx)
+        val renderer = GLES20.glGetString(GLES20.GL_RENDERER) ?: ""
 
-        egl.eglMakeCurrent(
-            display,
-            android.opengl.EGL14.EGL_NO_SURFACE,
-            android.opengl.EGL14.EGL_NO_SURFACE,
-            android.opengl.EGL14.EGL_NO_CONTEXT
+        EGL14.eglMakeCurrent(
+            display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT
         )
-        egl.eglDestroySurface(display, surface)
-        egl.eglDestroyContext(display, ctx)
-        egl.eglTerminate(display)
+        EGL14.eglDestroySurface(display, surface)
+        EGL14.eglDestroyContext(display, ctx)
+        EGL14.eglTerminate(display)
         return renderer
     }
 
     /** Temperatura de la batería en °C (null si el sensor no responde). */
     private fun batteryTemperature(): Double? = try {
-        val bm = context.getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager
-        val raw = bm?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_TEMPERATURE) ?: -1
+        // ACTION_BATTERY_CHANGED es un broadcast pegajoso: sin registrar
+        // ningún receptor se puede leer directo (no existe constante de
+        // temperatura en BatteryManager).
+        val sticky = context.registerReceiver(
+            null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)
+        )
+        val raw = sticky?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
         if (raw <= 0) null else raw / 10.0
     } catch (t: Throwable) {
         null
