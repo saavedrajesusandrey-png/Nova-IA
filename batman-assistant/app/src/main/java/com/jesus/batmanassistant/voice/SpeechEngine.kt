@@ -39,7 +39,7 @@ class SpeechEngine(private val context: Context) {
         destroy()
 
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            onError("Este teléfono no tiene reconocimiento de voz, señor.")
+            onError("Este teléfono no tiene reconocimiento de voz.")
             return
         }
 
@@ -134,7 +134,7 @@ class SpeechEngine(private val context: Context) {
         try {
             recognizer?.startListening(intent)
         } catch (t: Throwable) {
-            onError("No pude abrir el micrófono, señor.")
+            onError("No pude abrir el micrófono.")
         }
     }
 
@@ -143,16 +143,16 @@ class SpeechEngine(private val context: Context) {
         SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> NO_HEARD
         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
             "Falta el permiso de micrófono en la configuración."
-        SpeechRecognizer.ERROR_AUDIO -> "No pude usar el micrófono, señor."
+        SpeechRecognizer.ERROR_AUDIO -> "No pude usar el micrófono."
         SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
             "El reconocedor está ocupado. Repita, por favor."
         SpeechRecognizer.ERROR_SERVER -> "El servicio de voz no respondió. Repita, por favor."
-        else -> "No lo escuché bien, señor. Repita, por favor."
+        else -> "No lo escuché bien. Repita, por favor."
     }
 
     private companion object {
         const val LANG_CO = "es-CO"
         const val LANG_ES = "es-ES"
-        const val NO_HEARD = "No lo escuché, señor. Repita, por favor."
+        const val NO_HEARD = "No lo escuché. Repita, por favor."
     }
 }

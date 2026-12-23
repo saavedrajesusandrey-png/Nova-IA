@@ -21,8 +21,8 @@ android {
         applicationId = "com.jesus.batmanassistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.4.0"
+        versionCode = 6
+        versionName = "1.5.0"
 
         // Solo ARM (cubre cualquier teléfono actual) y achica el APK
         ndk {
@@ -31,7 +31,7 @@ android {
 
         // API key de búsqueda/IA inyectada en BuildConfig desde local.properties
         buildConfigField("String", "BRAIN_API_KEY", "\"${localProp("BRAIN_API_KEY")}\"")
-        buildConfigField("String", "BRAIN_MODEL", "\"${localProp("BRAIN_MODEL", "gemini-2.0-flash")}\"")
+        buildConfigField("String", "BRAIN_MODEL", "\"${localProp("BRAIN_MODEL", "gemini-3.8-flash")}\"")
     }
 
     // Firma propia (signing.jks): todas las builds usan la misma clave para

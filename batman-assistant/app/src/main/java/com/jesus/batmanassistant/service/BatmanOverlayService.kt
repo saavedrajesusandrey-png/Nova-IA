@@ -125,7 +125,10 @@ class BatmanOverlayService : android.app.Service() {
         secure = SecureStore(this)
         prefs = AppPrefs(this)
 
-        val brain = AssistantBrainClient(apiKeyProvider = { secure.brainKey() })
+        val brain = AssistantBrainClient(
+            apiKeyProvider = { secure.brainKey() },
+            userNameProvider = { prefs.userName }
+        )
         router = CommandRouter(this, brain)
         voice = VoiceEngine(this) { secure.brainKey() }
         speech = SpeechEngine(this)
@@ -388,12 +391,7 @@ class BatmanOverlayService : android.app.Service() {
 
         // 2) Ventana de toques (solo el disco)
         val touch = CircleTouchView(this)
-        touch.onClose = {
-            // Cerrar con la «×» es un apagado a mano: no debe reencenderse
-            // solo al prender el celular.
-            prefs.serviceEnabled = false
-            stopSelf()
-        }
+        touch.onClose = { onCircleDismiss() }
         touch.onTrigger = { onCircleTap() }
         val touchParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -501,6 +499,30 @@ class BatmanOverlayService : android.app.Service() {
     }
 
     /**
+     * Botón «×»: **corta la conversación y vuelve al reposo, pero el
+     * servicio sigue vivo** (igual que cerrar Siri). Así, sin tocar nada,
+     * se puede decir «Oye Batman» otra vez y vuelve a abrir.
+     *
+     * Para apagar del todo está el toggle de la app o la acción «Detener»
+     * de la notificación.
+     */
+    private fun onCircleDismiss() {
+        flowGen++                            // invalida callbacks viejos
+        voice.stop()                         // corta el TTS
+        speech.destroy()                     // libera el micrófono
+        mainHandler.removeCallbacksAndMessages(null)
+        busy = false
+        silentAttempts = 0
+        followUpTurns = 0
+        circle?.setLevel(0f)
+        vibrateOnce()
+        setMode(CircleMode.IDLE)
+        // Respiro corto para que el reconocedor suelte el micrófono antes
+        // de reanudar la escucha de «Oye Batman».
+        mainHandler.postDelayed({ if (!busy) startWakeWord() }, 300)
+    }
+
+    /**
      * Activación central: saluda → **al terminar de hablar** escucha →
      * procesa → responde → vuelve a escuchar la palabra clave.
      *
@@ -522,7 +544,7 @@ class BatmanOverlayService : android.app.Service() {
         silentAttempts = 0
         followUpTurns = 0
 
-        voice.speak(Greetings.next()) {
+        voice.speak(Greetings.next(prefs.userName)) {
             // onDone: el saludo terminó → AHORA sí abrimos el micrófono
             if (gen == flowGen) startListeningAfterGreeting(gen)
         }
@@ -580,6 +602,7 @@ class BatmanOverlayService : android.app.Service() {
             voice.speak(shorten(result.spoken)) {
                 if (gen != flowGen) return@speak
                 if (result.stopService) {
+                    prefs.serviceEnabled = false   // apagado por voz: no reencender solo
                     stopSelf()
                 } else {
                     // Modo Siri: se sigue escuchando un turno más sin tener

@@ -9,10 +9,37 @@ saludo en voz alta, escucha, acción real o búsqueda en vivo.
 
 ---
 
-## ✨ Novedades (v1.4)
+## ✨ Novedades (v1.5)
 
-- 🔄 **Actualización automática desde la app**: la propia app mira si hay
-  versión nueva (en segundo plano, 1 vez cada 20 h) y avisa con una
+- 👤 **Tu nombre, no «señor»**: al iniciar aparece la tarjeta
+  **«¿Cómo te llamás?»** — cargá tu nombre y el asistente te saluda y te
+  responde con él («Buenas tardes, Jesús»). Sin nombre cargado, habla sin
+  apodo. **Se acabó «señor»** en toda la app (también en el cerebro).
+- 🔁 **«Oye Batman» cuantas veces quieras (como Siri)**: el **«×»** ya no
+  apaga el asistente: solo **cierra** la ventana — corta lo que esté
+  hablando, libera el micrófono y a los 0,3 s vuelve a escuchar «Oye Batman».
+  Decís la palabra clave → tocás × → volvés a decir «Oye Batman» **sin mover
+  nada más**. Para apagar de verdad: el switch de la app, la notificación
+  **«Detener»** o la orden *«Apagá el asistente»*.
+- 📲 **Abrí cualquier app instalada**: *«abre Free Fire»*, *«abre Mercado
+  Libre»*, *«abre Instagram»*… busca por el nombre visible o el paquete entre
+  **todas** las apps del teléfono (con verbo *abre / inicia / lanzá…*), no
+  solo las del atajo conocido.
+- 🎮 **Estado del teléfono mientras jugás**: *«¿Cómo está la GPU?»*,
+  *«¿Cuánta temperatura tiene?»*, *«¿Cuánta RAM libre queda?»*, *«¿En cuánto
+  está la CPU?»* — responde con **modelo de GPU** (leído del hardware),
+  **grados**, **RAM libre/total**, **núcleos** y **batería** en segundos.
+  (El % de uso real de la GPU lo bloquea Android sin root y lo dice con
+  honestidad.)
+- 🧠 **Modelo del cerebro nuevo**: `gemini-3.8-flash` con búsqueda de Google
+  (el `gemini-2.0-flash` anterior fue dado de baja por Google).
+- 🔑 **Link para conseguir la clave de búsqueda**: en *Zona protegida →
+  Clave de búsqueda* hay un botón **«Conseguir mi clave gratis»** que abre
+  <https://aistudio.google.com/apikey> directo desde la app; ahí se genera
+  gratis y se pega en el campo de abajo (queda cifrada).
+
+- 🔄 **Actualización automática desde la app** (v1.4): la propia app mira si
+  hay versión nueva (en segundo plano, 1 vez cada 20 h) y avisa con una
   **notificación** o con una **tarjeta «Actualización disponible»** dentro de
   la app. Un toque en **«Actualizar»** baja el APK con **barra de avance** y
   abre el instalador del sistema: **sin entrar al navegador ni bajar nada a
@@ -164,13 +191,18 @@ círculo sin activar la escucha).
    (hasta 3) sin tener que repetir «Oye Batman»; si guardás silencio, vuelve
    al reposo callado.
 7. **Tocá el círculo** cuando está hablando o escuchando para **cortarlo** y
-   que escuche de inmediato; el **«×»** detiene el asistente.
+   que escuche de inmediato; el **«×»** solo **cierra** la ventana y deja
+   «Oye Batman» activo para la siguiente (como Siri). El asistente se apaga
+   con el switch de la app, la notificación «Detener» o *«Apagá el
+   asistente»*.
 
 Ejemplos de órdenes:
 
 | Tipo | Ejemplos |
 |---|---|
 | Apps | *«Abrí WhatsApp»*, *«Abrí YouTube»*, *«Abrí la cámara»*, *«Abrí Spotify»* |
+| Cualquier app | *«Abre Free Fire»*, *«Abre Mercado Libre»*, *«Abre Instagram»*, *«Inicia TikTok»* |
+| GPU / gaming | *«¿Cómo está la GPU?»*, *«¿Cuánta temperatura tiene?»*, *«¿Cuánta RAM libre queda?»*, *«¿En cuánto está la CPU?»* |
 | Google | *«Buscá recetas de pasta en Google»*, *«¿Qué es el bitcoin?»*, *«Abrí Google»* |
 | Mensajes | *«Abrí mensajes»*, *«Escribile a María en WhatsApp»*, *«Abrí WhatsApp»* |
 | Dispositivo | *«¿Cuánta batería queda?»*, *«Abrí WiFi»*, *«Modo vibración»*, *«Abrí Bluetooth»*, *«Abrí ubicación»* |
@@ -225,8 +257,9 @@ palabra clave / botón (Vosk offline, pantalla apagada)
 
 **Orden del `CommandRouter`:** cortesía/hora/fecha → linterna → alarma →
 temporizador → llamada/WhatsApp (número o contacto) → Google → mensajes →
-dispositivo (batería/WiFi/Bluetooth/ubicación/silencio…) → apps (con verbo) →
-música/volumen → apps (suelto) → apagar asistente → Gemini + búsqueda.
+**GPU/temperatura/RAM/CPU** → dispositivo (batería/WiFi/Bluetooth/ubicación/
+silencio…) → apps (con verbo) → música/volumen → apps (suelto) → apagar
+asistente → Gemini + búsqueda.
 
 ---
 

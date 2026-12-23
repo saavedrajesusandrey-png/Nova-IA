@@ -8,6 +8,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.provider.AlarmClock
 import android.view.KeyEvent
+import com.jesus.batmanassistant.data.AppPrefs
 import com.jesus.batmanassistant.voice.Greetings
 import java.text.Normalizer
 import java.text.SimpleDateFormat
@@ -21,11 +22,12 @@ import java.util.Locale
  *  2. Linterna                           → CameraManager.setTorchMode
  *  3. Alarma y temporizador              → intents de reloj del sistema
  *  4. Llamadas y WhatsApp                → ACTION_DIAL / wa.me
- *  5. Abrir apps por nombre (con verbo)  → PackageManager
- *  6. Música y volumen                   → AudioManager / media keys
- *  7. Abrir apps por nombre (suelto)     → PackageManager
- *  8. Apagar el asistente                → detiene el servicio
- *  9. Todo lo demás                     → Gemini + Google Search (en vivo)
+ *  5. Estado del equipo (GPU/temp/RAM)   → EGL + BatteryManager + ActivityManager
+ *  6. Abrir apps por nombre (con verbo)  → PackageManager
+ *  7. Música y volumen                   → AudioManager / media keys
+ *  8. Abrir apps por nombre (suelto)     → PackageManager
+ *  9. Apagar el asistente                → detiene el servicio
+ * 10. Todo lo demás                     → Gemini + Google Search (en vivo)
  *
  * Todas las respuestas son frases cortas, en español y pensadas para TTS.
  */
@@ -40,8 +42,14 @@ class CommandRouter(
     private var torchOn = false
 
     suspend fun route(raw: String): Result {
+        val result = routeCommand(raw)
+        // Se dirige al usuario por su nombre (o sin apodo si aún no lo cargó)
+        return result.copy(spoken = address(result.spoken))
+    }
+
+    private suspend fun routeCommand(raw: String): Result {
         val q = normalize(raw)
-        if (q.isBlank()) return Result("No lo escuché, señor. Repita, por favor.")
+        if (q.isBlank()) return Result("No lo escuché. Repita, por favor.")
 
         saludo(q)?.let { return it }
         horaFecha(q)?.let { return it }
@@ -52,6 +60,7 @@ class CommandRouter(
         whatsapp(q)?.let { return it }
         google(q)?.let { return it }
         mensajes(q)?.let { return it }
+        hardware(q)?.let { return it }
         dispositivo(q)?.let { return it }
         abrirApp(q, requireVerb = true)?.let { return it }
         musica(q)?.let { return it }
@@ -63,15 +72,33 @@ class CommandRouter(
         return Result(brain.ask(raw.trim()))
     }
 
+    /**
+     * Cambia «señor» por **el nombre que cargó el usuario** en la app
+     * («Son las 14:30, Jesús»). Si todavía no cargó ninguno, se quita el
+     * apodo y la frase queda natural («Son las 14:30»).
+     */
+    private fun address(text: String): String {
+        val name = AppPrefs(context).userName
+        val replaced = if (name.isEmpty()) {
+            text.replace(SEIGNOR_REGEX, "")
+        } else {
+            text.replace(SEIGNOR_REGEX, ", $name")
+        }
+        return replaced
+            .replace(Regex("\\s+"), " ")
+            .replace(Regex(" +([.,;:!?])"), "$1")
+            .trim()
+    }
+
     // ---------------------------------------------------------------- 1. Cortesía
     private fun saludo(q: String): Result? {
         if (q.contains("gracias")) {
-            val thanks = listOf("A su servicio, señor.", "Cuando quiera, señor.", "Para servirle.")
+            val thanks = listOf("A su servicio.", "Cuando quiera.", "Para servirle.")
             return Result(thanks.random())
         }
         val greetings = listOf("hola", "buenos dias", "buenas tardes", "buenas noches", "que tal")
         return if (greetings.any { q == it || q.startsWith("$it ") || q.startsWith("$it batman") }) {
-            Result(Greetings.reply())
+            Result(Greetings.reply(AppPrefs(context).userName))
         } else null
     }
 
@@ -367,7 +394,154 @@ class CommandRouter(
         else Result("No encuentro la aplicación de mensajes, señor.")
     }
 
-    // ------------------------------------------------------ 7. Dispositivo
+    // ---------------------------------------------------- 7. Estado del equipo
+    /**
+     * Estado del teléfono para preguntas tipo *«¿cómo está la GPU?»*,
+     * *«¿cuánto está calientando?»* o *«¿cuánta RAM libre me queda?»*
+     * (muy usadas mientras se juega).
+     *
+     * Android **no deja leer el uso en % de la GPU** sin root, así que se
+     * responde con todo lo que sí se puede medir: modelo de GPU, temperatura,
+     * batería, RAM libre y núcleos de CPU.
+     */
+    private fun hardware(q: String): Result? {
+        val wantsGpu = mentions(q, "gpu", "grafica", "grafico", "adreno", "mali")
+        val wantsTemp = mentions(q, "temperatura", "calienta", "calor", "grados", "tapa")
+        val wantsRam = mentions(q, "ram", "memoria")
+        val wantsCpu = mentions(q, "cpu", "procesador", "nucleo", "rendimiento")
+        if (!wantsGpu && !wantsTemp && !wantsRam && !wantsCpu) return null
+
+        val wantsUsage = mentions(
+            q, "uso", "usando", "porcentaje", "carga",
+            "cuanto esta", "cuanto uso", "cuanto va", "en cuanto"
+        )
+
+        val parts = mutableListOf<String>()
+
+        if (wantsGpu) {
+            val gpu = gpuModel()
+            parts += if (gpu.isNotBlank()) "La GPU es $gpu"
+            else "No pude leer el modelo de la GPU"
+        }
+        if (wantsCpu) {
+            val cores = Runtime.getRuntime().availableProcessors()
+            parts += "el CPU tiene $cores núcleos"
+        }
+        if (wantsTemp) {
+            val temp = batteryTemperature()
+            parts += if (temp != null) "la batería está a ${fmt(temp)} grados"
+            else "no pude leer la temperatura"
+        }
+        if (wantsRam) {
+            val ram = ramInfo()
+            parts += if (ram != null) {
+                "RAM libre ${ram.first} de ${ram.second} GB"
+            } else "no pude leer la RAM"
+        }
+
+        // Siempre se suma la batería: es lo que más importa jugando.
+        val level = batteryPercent()
+        if (level >= 0) parts += "batería al $level por ciento"
+
+        var spoken = parts.joinToString(", ")
+        if (spoken.isBlank()) return null
+        spoken = spoken.replaceFirstChar { it.uppercase(Locale("es")) }
+
+        if (wantsUsage) {
+            spoken += ". Android no permite leer el uso exacto de la GPU sin " +
+                "permisos de root, pero con la temperatura, la RAM y la " +
+                "batería ves cómo viene el equipo"
+        }
+        return Result("$spoken.")
+    }
+
+    /**
+     * Modelo de la GPU (Adreno, Mali, PowerVR…) creando un contexto GL
+     * mínimo. Si el sistema lo bloquea, devuelve vacío y se sigue sin eso.
+     */
+    private fun gpuModel(): String = try {
+        readGpuModel()
+    } catch (t: Throwable) {
+        ""
+    }
+
+    private fun readGpuModel(): String {
+        val egl = android.opengl.EGL14
+        val display = egl.eglGetDisplay(android.opengl.EGL14.EGL_DEFAULT_DISPLAY)
+        if (display == android.opengl.EGL14.EGL_NO_DISPLAY) return ""
+
+        val version = IntArray(2)
+        if (!egl.eglInitialize(display, version, 0, version, 1)) return ""
+
+        val attribs = intArrayOf(
+            android.opengl.EGL14.EGL_RED_SIZE, 8,
+            android.opengl.EGL14.EGL_GREEN_SIZE, 8,
+            android.opengl.EGL14.EGL_BLUE_SIZE, 8,
+            android.opengl.EGL14.EGL_RENDERABLE_TYPE, 4,   // EGL_OPENGL_ES2_BIT
+            android.opengl.EGL14.EGL_NONE
+        )
+        val configs = arrayOfNulls<android.opengl.EGLConfig>(1)
+        val num = IntArray(1)
+        val chosen = egl.eglChooseConfig(display, attribs, 0, configs, 0, 1, num, 0)
+        if (!chosen || num[0] == 0 || configs[0] == null) return ""
+
+        val contextAttribs = intArrayOf(0x3098, 2, android.opengl.EGL14.EGL_NONE) // ES2
+        val ctx = egl.eglCreateContext(display, configs[0],
+            android.opengl.EGL14.EGL_NO_CONTEXT, contextAttribs, 0)
+        if (ctx == android.opengl.EGL14.EGL_NO_CONTEXT) return ""
+
+        val surfaceAttribs = intArrayOf(
+            android.opengl.EGL14.EGL_WIDTH, 1,
+            android.opengl.EGL14.EGL_HEIGHT, 1,
+            android.opengl.EGL14.EGL_NONE
+        )
+        val surface = egl.eglCreatePbufferSurface(display, configs[0], surfaceAttribs, 0)
+        if (surface == android.opengl.EGL14.EGL_NO_SURFACE) {
+            egl.eglDestroyContext(display, ctx)
+            return ""
+        }
+
+        egl.eglMakeCurrent(display, surface, surface, ctx)
+        val renderer = android.opengl.GLES20
+            .glGetString(android.opengl.GLES20.GL_RENDERER).orEmpty()
+
+        egl.eglMakeCurrent(
+            display,
+            android.opengl.EGL14.EGL_NO_SURFACE,
+            android.opengl.EGL14.EGL_NO_SURFACE,
+            android.opengl.EGL14.EGL_NO_CONTEXT
+        )
+        egl.eglDestroySurface(display, surface)
+        egl.eglDestroyContext(display, ctx)
+        egl.eglTerminate(display)
+        return renderer
+    }
+
+    /** Temperatura de la batería en °C (null si el sensor no responde). */
+    private fun batteryTemperature(): Double? = try {
+        val bm = context.getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager
+        val raw = bm?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_TEMPERATURE) ?: -1
+        if (raw <= 0) null else raw / 10.0
+    } catch (t: Throwable) {
+        null
+    }
+
+    /** «(libre, total)» en GB con un decimal. */
+    private fun ramInfo(): Pair<String, String>? = try {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val info = android.app.ActivityManager.MemoryInfo()
+        am.getMemoryInfo(info)
+        val gb = 1024.0 * 1024.0 * 1024.0
+        fmt(info.availMem / gb) to fmt(info.totalMem / gb)
+    } catch (t: Throwable) {
+        null
+    }
+
+    private fun fmt(value: Double): String =
+        if (value >= 10) value.toInt().toString()
+        else String.format(Locale("es"), "%.1f", value)
+
+    // ------------------------------------------------------ 8. Dispositivo
     /** Control del teléfono: batería, WiFi, Bluetooth, ubicación, silencio… */
     private fun dispositivo(q: String): Result? = when {
         // --- batería
@@ -457,9 +631,83 @@ class CommandRouter(
     private fun abrirApp(q: String, requireVerb: Boolean): Result? {
         if (requireVerb && OPEN_VERBS.none { q.contains(it) }) return null
 
-        val entry = APPS.entries.firstOrNull { (alias, _) -> q.contains(alias) } ?: return null
-        return if (launchApp(entry.value)) Result("Abriendo ${entry.key}, señor.")
-        else Result("No encuentro ${entry.key} en este teléfono, señor.")
+        // 1) Apps con alias conocido (whatsapp, youtube, cámara…)
+        APPS.entries.firstOrNull { (alias, _) -> q.contains(alias) }?.let { entry ->
+            return if (launchApp(entry.value)) Result("Abriendo ${entry.key}.")
+            else Result("No encuentro ${entry.key} en este teléfono.")
+        }
+
+        // 2) Con verbo: se busca **cualquier app instalada** por el nombre
+        //    hablado («abre Free Fire», «abre Mercado Libre»…).
+        if (!requireVerb) return null
+        val spoken = OPEN_VERBS.fold(q) { acc, verb -> acc.replace(verb, " ") }
+            .replace("por favor", " ")
+            .replace(ARTICLE_REGEX, " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (spoken.length < 3 || spoken.length > 24) return null
+        // Si la frase es una pregunta, no es el nombre de una app: se deja
+        // para el cerebro (Gemini) en vez de responder «no encuentro».
+        if (QUESTION_WORDS.any { Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(spoken) }) {
+            return null
+        }
+
+        return launchAnyApp(spoken)
+            ?: Result("No encuentro ninguna app llamada $spoken.")
+    }
+
+    /**
+     * Abre **cualquier app instalada** buscándola por el nombre que se habla:
+     * coincide con el nombre visible de la app o con el paquete
+     * («Free Fire», «Mercado Libre», «Claro»…).
+     */
+    private fun launchAnyApp(spoken: String): Result? {
+        val want = spoken.lowercase(Locale("es"))
+        val handlers: List<android.content.pm.ResolveInfo> = try {
+            val main = Intent(Intent.ACTION_MAIN, null).addCategory(Intent.CATEGORY_LAUNCHER)
+            context.packageManager.queryIntentActivities(main, 0)
+        } catch (t: Throwable) {
+            emptyList()
+        }
+        if (handlers.isEmpty()) return null
+
+        var best: android.content.pm.ResolveInfo? = null
+        var bestScore = 0
+
+        for (hit in handlers) {
+            val info = hit.activityInfo ?: continue
+            val label = hit.loadLabel(context.packageManager).toString()
+                .lowercase(Locale("es"))
+            val pkg = info.packageName.lowercase(Locale("es"))
+
+            // Las reglas por prefijo/contenido solo valen con nombres largos,
+            // para que «Go» o «TV» no se lleven órdenes que no les corresponden.
+            val score = when {
+                label == want -> 100
+                label.length >= 3 &&
+                    (label.startsWith(want) || want.startsWith(label)) -> 80
+                label.length >= 3 &&
+                    (label.contains(want) || want.contains(label)) -> 60
+                want.length >= 3 && pkg.substringAfterLast('.').contains(want) -> 40
+                else -> 0
+            }
+            if (score > bestScore) {
+                bestScore = score
+                best = hit
+            }
+        }
+
+        val winner = best ?: return null
+        return try {
+            val intent = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setClassName(winner.activityInfo.packageName, winner.activityInfo.name)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            Result("Abriendo ${winner.loadLabel(context.packageManager)}.")
+        } catch (t: Throwable) {
+            null
+        }
     }
 
     /** Lanza el intent de la primera instalada de la lista. */
@@ -577,6 +825,19 @@ class CommandRouter(
             .trim()
     }
 
+    /**
+     * ¿Aparece alguna de las palabras en la frase? Las cortas (ram, gpu,
+     * cpu…) se buscan **como palabra completa** para no confundir
+     * «programa» con «ram».
+     */
+    private fun mentions(q: String, vararg words: String): Boolean = words.any { word ->
+        if (word.length <= 4) {
+            Regex("\\b${Regex.escape(word)}s?\\b").containsMatchIn(q)
+        } else {
+            q.contains(word)
+        }
+    }
+
     private fun durationText(seconds: Int): String = when {
         seconds % 3600 == 0 && seconds >= 3600 -> "${seconds / 3600} hora(s)"
         seconds % 60 == 0 -> "${seconds / 60} minuto(s)"
@@ -584,6 +845,9 @@ class CommandRouter(
     }
 
     private companion object {
+        /** «, señor» / « señor» → se reemplaza por el nombre del usuario. */
+        val SEIGNOR_REGEX = Regex("\\s*,?\\s*se[nñ]or\\b", RegexOption.IGNORE_CASE)
+
         val TIME_REGEX = Regex("(?:a las |para las )?(\\d{1,2})(?:[:.]([0-5]\\d))?")
         val DURATION_REGEX = Regex("(\\d{1,3})\\s*(horas?|hrs?|minutos?|mins?|segundos?|segs?)")
         val PHONE_REGEX = Regex("(?:llam|marc)\\w*.{0,20}?(\\+?\\d[\\d\\s\\-]{5,}\\d)")
@@ -623,6 +887,19 @@ class CommandRouter(
         val OPEN_VERBS = listOf(
             "abre", "abrir", "abrimos", "abrime", "abrete", "lanza",
             "inicia", "ejecuta", "ve a"
+        )
+
+        /** Artículos y prepciones que rodean al nombre de la app. */
+        val ARTICLE_REGEX = Regex(
+            "\\b(el|la|los|las|un|una|unos|unas|de|del|al|a|en|mi|tu|su|con|para|y|o)\\b"
+        )
+
+        /** Si la frase la forman estas palabras, es una pregunta: no un nombre. */
+        val QUESTION_WORDS = listOf(
+            "que", "como", "cuando", "donde", "cuanto", "cuanta", "cuantos",
+            "cuantas", "quien", "quienes", "cual", "cuales", "por", "porque",
+            "significa", "sera", "hay", "hace", "hacer", "estoy", "esta",
+            "estan", "se"
         )
 
         val WHATSAPP_PACKAGES = listOf("com.whatsapp", "com.whatsapp.w4b")

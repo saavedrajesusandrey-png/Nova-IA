@@ -38,6 +38,16 @@ class AppPrefs(context: Context) {
         }
 
     /**
+     * Nombre del usuario: así el asistente se dirige a él («Buenos días,
+     * Jesús») en vez de decir «señor». Vacío = sin nombre.
+     */
+    var userName: String
+        get() = prefs.getString(KEY_USER_NAME, "") ?: ""
+        set(value) {
+            prefs.edit().putString(KEY_USER_NAME, value.trim()).apply()
+        }
+
+    /**
      * Momento de la última consulta de actualización: el servicio la repite
      * como máximo una vez por día (no gastar datos ni batería de más).
      */
@@ -51,6 +61,7 @@ class AppPrefs(context: Context) {
         const val KEY_HUMAN_VOICE = "human_voice"
         const val KEY_STEALTH_CIRCLE = "stealth_circle"
         const val KEY_SERVICE_ENABLED = "service_enabled"
+        const val KEY_USER_NAME = "user_name"
         const val KEY_LAST_UPDATE_CHECK = "last_update_check"
     }
 }

@@ -152,6 +152,7 @@ fun SettingsRoute(activity: FragmentActivity) {
     val appPrefs = remember { AppPrefs(activity) }
     var humanVoice by remember { mutableStateOf(appPrefs.humanVoice) }
     var stealthCircle by remember { mutableStateOf(appPrefs.stealthCircle) }
+    var userName by remember { mutableStateOf(appPrefs.userName) }
     val voskStatus by VoskModel.status.collectAsState()
 
     fun startService() {
@@ -200,6 +201,11 @@ fun SettingsRoute(activity: FragmentActivity) {
             }
         },
         voskStatus = voskStatus,
+        userName = userName,
+        onUserNameChange = { value ->
+            appPrefs.userName = value
+            userName = value
+        },
         update = update,
         updateProgress = updateProgress,
         updateInstalling = updateInstalling,
@@ -223,6 +229,8 @@ private fun SettingsScreen(
     stealthCircle: Boolean,
     onStealthChange: (Boolean) -> Unit,
     voskStatus: VoskModel.Status,
+    userName: String,
+    onUserNameChange: (String) -> Unit,
     update: UpdateChecker.Available?,
     updateProgress: Int,
     updateInstalling: Boolean,
@@ -246,7 +254,45 @@ private fun SettingsScreen(
             .padding(horizontal = 18.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Header()
+        Header(name = userName)
+
+        // --------------------------------------------------- tu nombre
+        Card(
+            colors = CardDefaults.cardColors(containerColor = BatmanColors.Card),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                SectionTitle("¿Cómo te llamás?")
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Así te saluda y te responde a vos " +
+                        "(«Buenas tardes, " + userName.trim().ifEmpty { "tu nombre" } +
+                        "») en vez de decir «señor».",
+                    color = BatmanColors.TextSecondary,
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = userName,
+                    onValueChange = { value ->
+                        if (value.length <= 24) onUserNameChange(value)
+                    },
+                    singleLine = true,
+                    label = { Text("Tu nombre", color = BatmanColors.TextSecondary) },
+                    placeholder = { Text("Ej: Jesús", color = BatmanColors.TextSecondary) },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = BatmanColors.TextPrimary,
+                        unfocusedTextColor = BatmanColors.TextPrimary,
+                        focusedBorderColor = BatmanColors.Accent,
+                        unfocusedBorderColor = BatmanColors.Border,
+                        focusedLabelColor = BatmanColors.Accent
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
 
         // ------------------------------------------------ actualización
         if (update != null) {
@@ -596,7 +642,7 @@ private fun UpdateCard(
 }
 
 @Composable
-private fun Header() {
+private fun Header(name: String = "") {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Image(
             painter = painterResource(R.drawable.logo_bat),
@@ -606,14 +652,14 @@ private fun Header() {
         Spacer(Modifier.width(12.dp))
         Column {
             Text(
-                text = "BATMAN ASSISTENT",
+                text = "BATMAN ASSISTANT",
                 color = BatmanColors.TextPrimary,
                 fontWeight = FontWeight.Bold,
                 fontSize = 20.sp,
                 letterSpacing = 2.sp
             )
             Text(
-                text = "Asistente personal · Señor Jesús",
+                text = name.trim().ifEmpty { "Asistente personal" },
                 color = BatmanColors.Accent,
                 fontSize = 12.sp,
                 letterSpacing = 1.sp
@@ -788,12 +834,33 @@ private fun SensitiveSections(activity: FragmentActivity) {
                         fontSize = 13.sp,
                         lineHeight = 18.sp
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(
+                        onClick = {
+                            try {
+                                activity.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("https://aistudio.google.com/apikey")
+                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            } catch (t: Throwable) {
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "🔗 Conseguir mi clave gratis (aistudio.google.com)",
+                            color = BatmanColors.Accent,
+                            fontSize = 13.sp
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
                     OutlinedTextField(
                         value = apiKey,
                         onValueChange = { apiKey = it },
                         singleLine = true,
-                        placeholder = { Text("AIza…", color = BatmanColors.TextSecondary) },
+                        placeholder = { Text("AIza… o AQ…", color = BatmanColors.TextSecondary) },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = BatmanColors.TextPrimary,
                             unfocusedTextColor = BatmanColors.TextPrimary,

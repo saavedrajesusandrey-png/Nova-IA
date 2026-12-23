@@ -23,7 +23,8 @@ import java.util.concurrent.TimeUnit
  */
 class AssistantBrainClient(
     private val apiKeyProvider: () -> String = { BuildConfig.BRAIN_API_KEY },
-    private val model: String = BuildConfig.BRAIN_MODEL.ifBlank { "gemini-2.0-flash" },
+    private val userNameProvider: () -> String = { "" },
+    private val model: String = BuildConfig.BRAIN_MODEL.ifBlank { "gemini-3.8-flash" },
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
@@ -58,7 +59,7 @@ class AssistantBrainClient(
                 "systemInstruction",
                 JSONObject().put(
                     "parts",
-                    JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT))
+                    JSONArray().put(JSONObject().put("text", systemPrompt()))
                 )
             )
             // Búsqueda en vivo de Google dentro de Gemini
@@ -79,17 +80,17 @@ class AssistantBrainClient(
         try {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@withContext when (response.code) {
-                    400, 403, 404 -> "La clave de búsqueda no es válida, señor."
+                    400, 403, 404 -> "La clave de búsqueda no es válida."
                     429 -> "El servicio está saturado. Probemos en unos minutos."
-                    else -> "No pude consultar la información ahora, señor."
+                    else -> "No pude consultar la información ahora."
                 }
 
                 val payload = response.body?.string().orEmpty()
                 val text = extractText(payload)
-                text.ifBlank { "No encontré una respuesta clara, señor." }
+                text.ifBlank { "No encontré una respuesta clara." }
             }
         } catch (t: Throwable) {
-            "No pude conectar con la búsqueda, señor. Verificá internet."
+            "No pude conectar con la búsqueda. Verificá internet."
         }
     }
 
@@ -145,14 +146,27 @@ class AssistantBrainClient(
         ""
     }
 
+    /**
+     * Instrucción de sistema para esta consulta: si el usuario cargó su
+     * nombre en la app, el cerebro lo sabe y puede tratarlo por su nombre.
+     */
+    private fun systemPrompt(): String {
+        val name = userNameProvider().trim()
+        if (name.isEmpty()) return SYSTEM_PROMPT
+        return "$SYSTEM_PROMPT\n- La persona se llama $name: usá su nombre " +
+            "cuando quede natural (nunca «señor»)."
+    }
+
     private companion object {
         const val NO_KEY =
-            "Falta la clave de búsqueda, señor. Pegala en la app o en local.properties."
+            "Falta la clave de búsqueda. Pegala en la app o en local.properties."
 
         val SYSTEM_PROMPT = """
-            Eres "Batman Assistant", el asistente personal de Jesús.
+            Eres "Batman Assistant", el asistente personal de quien te habla.
             Reglas estrictas:
             - Respondé SIEMPRE en español neutro, tono elegante, firme y cortés.
+            - Nunca uses la palabra "señor": tratá a la persona por su nombre
+              solo si la frase queda natural; si no, hablá sin apodo.
             - Máximo 2 oraciones cortas (menos de 35 palabras), listas para leerse en voz alta.
             - Sin markdown, sin listas, sin emojis, sin saludos largos ni presentaciones.
             - Si la pregunta es sobre el teléfono (abrir apps, alarmas, linterna), responde breve.
