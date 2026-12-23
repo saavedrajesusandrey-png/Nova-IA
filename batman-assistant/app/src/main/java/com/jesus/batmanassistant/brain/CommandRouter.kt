@@ -39,8 +39,19 @@ class CommandRouter(
     private val brain: AssistantBrainClient
 ) {
 
-    /** Resultado de una orden: lo que se habla + si hay que parar el servicio. */
-    data class Result(val spoken: String, val stopService: Boolean = false)
+    /** Resultado de una orden: lo que se habla + si hay que parar el servicio.
+     *
+     *  [isAction] marca las órdenes que **solo ejecutan** (abrir apps,
+     *  linterna, enviar mensajes…): con el ajuste «confirmar acciones»
+     *  apagado se ejecutan **sin hablar**, solo con vibración. */
+    data class Result(
+        val spoken: String,
+        val stopService: Boolean = false,
+        val isAction: Boolean = false
+    )
+
+    /** Marca un resultado como pura acción (se puede ejecutar en silencio). */
+    private fun Result.act(): Result = copy(isAction = true)
 
     private var torchOn = false
 
@@ -56,19 +67,21 @@ class CommandRouter(
 
         saludo(q)?.let { return it }
         horaFecha(q)?.let { return it }
-        linterna(q)?.let { return it }
-        alarma(q)?.let { return it }
-        temporizador(q)?.let { return it }
-        llamada(q)?.let { return it }
-        whatsapp(q)?.let { return it }
-        google(q)?.let { return it }
-        mensajes(q)?.let { return it }
+        chatPersona(raw)?.let { return it.act() }
+        enviarMensaje(raw)?.let { return it.act() }
+        linterna(q)?.let { return it.act() }
+        alarma(q)?.let { return it.act() }
+        temporizador(q)?.let { return it.act() }
+        llamada(q)?.let { return it.act() }
+        whatsapp(q)?.let { return it.act() }
+        google(q)?.let { return it.act() }
+        mensajes(q)?.let { return it.act() }
         hardware(q)?.let { return it }
         dispositivo(q)?.let { return it }
-        abrirApp(q, requireVerb = true)?.let { return it }
-        musica(q)?.let { return it }
-        volumen(q)?.let { return it }
-        abrirApp(q, requireVerb = false)?.let { return it }
+        abrirApp(q, requireVerb = true)?.let { return it.act() }
+        musica(q)?.let { return it.act() }
+        volumen(q)?.let { return it.act() }
+        abrirApp(q, requireVerb = false)?.let { return it.act() }
         apagar(q)?.let { return it }
 
         // Último recurso: consulta en vivo con búsqueda de Google vía Gemini
@@ -205,6 +218,107 @@ class CommandRouter(
             Result("Temporizador de ${durationText(seconds)}, señor.")
         } catch (t: Throwable) {
             Result("No pude abrir la aplicación de reloj, señor.")
+        }
+    }
+
+    // ---------------------------------------- 3b. Chat / mensaje a contacto
+    /**
+     * Abre la conversación con cualquier persona: «abre el chat de Yuli»,
+     * «chat con Yuli», «escribe a Yuli».
+     */
+    private fun chatPersona(raw: String): Result? {
+        val q = raw.lowercase(Locale("es"))
+        val wantsChat = listOf("chat", "conversacion", "chatear", "chatea", "hablar con")
+            .any { q.contains(it) }
+        if (!wantsChat) return null
+
+        val name = CHAT_NAME_REGEX.find(q)?.groupValues?.get(1)?.let(::cleanName)
+            ?: return null
+        if (name.length < 3) return null
+
+        // «abre el chat de whatsapp» → la app, no un contacto guardado
+        if (listOf("whatsapp", "wsp", "wasap", "whats").any { name.contains(it) }) {
+            return if (launchApp(WHATSAPP_PACKAGES)) Result("Abriendo WhatsApp.")
+            else Result("No encuentro WhatsApp en este teléfono.")
+        }
+        return openChatWith(name)
+    }
+
+    /**
+     * Envía un mensaje de WhatsApp con el **texto dictado**:
+     * «envia mensaje a Yuli diciendo ok, hola» → abre el chat con el texto
+     * ya escrito (WhatsApp no deja enviarlo sin tocar «enviar», por
+     * seguridad del sistema).
+     */
+    private fun enviarMensaje(raw: String): Result? {
+        val q = raw.lowercase(Locale("es"))
+        if (SEND_VERBS.none { q.contains(it) }) return null
+
+        // 1) Con texto dictado: «…diciendo ok hola», «…que diga hola»
+        MESSAGE_TEXT_REGEX.find(q)?.let { m ->
+            val content = m.groupValues[1].trim().trim('.', ',', ';', ' ', '\n')
+            if (content.isNotEmpty()) {
+                val left = q.substring(0, m.range.first)
+                val name = SEND_NAME_REGEX.find(left)?.groupValues?.get(1)
+                    ?.let(::cleanName).orEmpty()
+                if (name.length >= 2) return openWhatsappWithText(name, content)
+            }
+        }
+
+        // 2) Sin texto dictado: solo abre el chat («envia mensaje a Yuli»)
+        val nameOnly = SEND_NAME_REGEX.find(q)?.groupValues?.get(1)
+            ?.let(::cleanName).orEmpty()
+        if (nameOnly.length >= 3) return openChatWith(nameOnly)
+
+        return null
+    }
+
+    /** Limpia el nombre capturado: quita «en whatsapp», «por favor», etc. */
+    private fun cleanName(raw: String): String = raw
+        .replace(CONTACT_TAIL_REGEX, " ")
+        .replace(Regex("\\s+(por favor|plis|ya|ahora|gracias|amigo|mi amor)\\s*$"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+    /** Abre la conversación de WhatsApp con [name] (busca el teléfono). */
+    private fun openChatWith(name: String): Result {
+        if (!whatsappInstalled()) return Result("No encuentro WhatsApp en este teléfono.")
+        val digits = findContactNumber(name)?.filter { it.isDigit() }.orEmpty()
+        if (digits.isEmpty()) return Result("No encuentro a $name en tus contactos.")
+        return try {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            Result("Abriendo el chat de $name.")
+        } catch (t: Throwable) {
+            Result("No pude abrir el chat de $name.")
+        }
+    }
+
+    /** Abre WhatsApp con el mensaje de [content] ya escrito para [name]. */
+    private fun openWhatsappWithText(name: String, content: String): Result {
+        if (!whatsappInstalled()) return Result("No encuentro WhatsApp en este teléfono.")
+        val digits = findContactNumber(name)?.filter { it.isDigit() }.orEmpty()
+        if (digits.isEmpty()) return Result("No encuentro a $name en tus contactos.")
+        return try {
+            val url = "https://wa.me/$digits?text=" +
+                java.net.URLEncoder.encode(content, "UTF-8")
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            Result("Mensaje escrito para $name en WhatsApp: toca «enviar».")
+        } catch (t: Throwable) {
+            Result("No pude abrir WhatsApp con $name.")
+        }
+    }
+
+    /** ¿Está instalado WhatsApp (o WhatsApp Business)? */
+    private fun whatsappInstalled(): Boolean = WHATSAPP_PACKAGES.any { pkg ->
+        try {
+            context.packageManager.getLaunchIntentForPackage(pkg) != null
+        } catch (t: Throwable) {
+            false
         }
     }
 
@@ -566,40 +680,40 @@ class CommandRouter(
                 else -> "Abriendo la configuración de WiFi, señor."
             }
             openSettings(android.provider.Settings.ACTION_WIFI_SETTINGS)
-            Result(action)
+            Result(action).act()
         }
         // --- Bluetooth
         listOf("bluetooth", "blue tooth").any { q.contains(it) } -> {
             openSettings(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
-            Result("Abriendo Bluetooth, señor.")
+            Result("Abriendo Bluetooth, señor.").act()
         }
         // --- Ubicación / GPS
         listOf("ubicacion", "gps", "localizacion").any { q.contains(it) } -> {
             openSettings(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)
-            Result("Abriendo la ubicación, señor.")
+            Result("Abriendo la ubicación, señor.").act()
         }
         // --- Silencio / modo normal
         listOf("silencio", "modo silencio", "callado").any { q.contains(it) } -> {
             setRinger(android.media.AudioManager.RINGER_MODE_SILENT)
-            Result("Teléfono en silencio, señor.")
+            Result("Teléfono en silencio, señor.").act()
         }
         listOf("modo vibracion", "vibra", "vibracion").any { q.contains(it) } -> {
             setRinger(android.media.AudioManager.RINGER_MODE_VIBRATE)
-            Result("Modo vibración, señor.")
+            Result("Modo vibración, señor.").act()
         }
         listOf("modo sonido", "modo normal", "sonido normal").any { q.contains(it) } -> {
             setRinger(android.media.AudioManager.RINGER_MODE_NORMAL)
-            Result("Modo sonido, señor.")
+            Result("Modo sonido, señor.").act()
         }
         // --- Datos móviles
         listOf("datos moviles", "datos").any { q.contains(it) } -> {
             openSettings(android.provider.Settings.ACTION_DATA_ROAMING_SETTINGS)
-            Result("Abriendo los datos móviles, señor.")
+            Result("Abriendo los datos móviles, señor.").act()
         }
         // --- Pantalla / brillo
         listOf("brillo", "pantalla").any { q.contains(it) } -> {
             openSettings(android.provider.Settings.ACTION_DISPLAY_SETTINGS)
-            Result("Abriendo la pantalla, señor.")
+            Result("Abriendo la pantalla, señor.").act()
         }
         else -> null
     }
@@ -864,6 +978,32 @@ class CommandRouter(
         /** «llamá a María», «marca a Juan» → nombre del contacto a llamar. */
         val CALL_NAME_REGEX = Regex(
             "(?:llam|marca|marcar)\\w*\\s+(?:a|al)?\\s*([a-záéíóúñ][a-záéíóúñ ]{2,30})"
+        )
+
+        /** «chat de Yuli», «chatea con María», «hablar con Juan» → nombre. */
+        val CHAT_NAME_REGEX = Regex(
+            "(?:chate(?:a|ar|o)|chat|conversacion|hablar)\\s+(?:con|de|del)\\s+" +
+                "([a-záéíóúñ][a-záéíóúñ ]{2,30})"
+        )
+
+        /** Verbos que inician el envío de un mensaje. */
+        val SEND_VERBS = listOf(
+            "envia", "enviar", "enviale", "enviame", "manda", "mandale",
+            "mandame", "escribe", "escribile", "escribime", "mandar"
+        )
+
+        /** «…diciendo ok hola» / «…que diga hola» → texto del mensaje. */
+        val MESSAGE_TEXT_REGEX = Regex(
+            "(?:\\s|^)(?:diciendo|que diga|que le diga|que digas|que escriba|" +
+                "que escribas|con el texto|con mensaje|para decir|" +
+                "con este mensaje|diga)\\s*[,;:]?\\s+([\\s\\S]+)$"
+        )
+
+        /** «envia mensaje a Yuli» → nombre del contacto (hasta el final). */
+        val SEND_NAME_REGEX = Regex(
+            "(?:enviale|enviame|envia|enviar|mandale|mandame|manda|escribile|" +
+                "escribime|escribe)\\s+(?:\\w+\\s+){0,3}?(?:a|al)\\s+" +
+                "([a-záéíóúñ][a-záéíóúñ ]{2,30})"
         )
 
         /** Quita el verbo y «google» de la consulta de búsqueda. */

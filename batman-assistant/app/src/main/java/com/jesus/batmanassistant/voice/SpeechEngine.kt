@@ -18,8 +18,9 @@ import android.speech.SpeechRecognizer
 class SpeechEngine(private val context: Context) {
 
     private var recognizer: SpeechRecognizer? = null
-    private var language: String = LANG_CO
-    private var languageFallbackDone = false
+    private var language: String = LANG_CHAIN[0]
+    private var langIndex = 0
+    private var retries = 0
 
     /**
      * Empieza a escuchar una orden.
@@ -37,6 +38,9 @@ class SpeechEngine(private val context: Context) {
         onSilent: (() -> Unit)? = null
     ) {
         destroy()
+        retries = 0
+        langIndex = 0
+        language = LANG_CHAIN[0]
 
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             onError("Este teléfono no tiene reconocimiento de voz.")
@@ -49,11 +53,11 @@ class SpeechEngine(private val context: Context) {
             override fun onReadyForSpeech(params: Bundle?) = Unit
 
             override fun onResults(results: Bundle?) {
-                val text = results
+                val candidates = results
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()
-                    ?.trim()
                     .orEmpty()
+                // Se toma la mejor frase no vacía entre los candidatos.
+                val text = candidates.firstOrNull { it.trim().isNotEmpty() }?.trim().orEmpty()
 
                 if (text.isEmpty()) {
                     if (onSilent != null) onSilent() else onError(NO_HEARD)
@@ -76,10 +80,25 @@ class SpeechEngine(private val context: Context) {
                     error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
                         error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
 
-                if (languageNotSupported && !languageFallbackDone) {
-                    languageFallbackDone = true
-                    language = LANG_ES
-                    startListening(onResult, onError, onRms, onSilent)   // reintento en español de España
+                if (languageNotSupported && langIndex < LANG_CHAIN.lastIndex) {
+                    langIndex++
+                    language = LANG_CHAIN[langIndex]
+                    startListening(onResult, onError, onRms, onSilent)
+                    return
+                }
+
+                // Micrófono ocupado o error de audio transitorio: se reintenta
+                // solito (sin hablar) en vez de molestar con un mensaje. Solo
+                // si este reconocedor sigue siendo el activo.
+                val transient =
+                    error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                        error == SpeechRecognizer.ERROR_AUDIO
+                if (transient && retries < 2 && recognizer === r) {
+                    retries++
+                    android.os.Handler(android.os.Looper.getMainLooper())
+                        .postDelayed({
+                            if (recognizer === r) startListening(onResult, onError, onRms, onSilent)
+                        }, 300)
                     return
                 }
 
@@ -120,16 +139,18 @@ class SpeechEngine(private val context: Context) {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
             putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            // Resultados parciales: el motor corta solo en cuanto dejás de
+            // hablar, así responde antes y no te corta a mitad de frase.
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
 
-            // Estilo Siri: tiempos ágiles. El micrófono sigue abierto hasta
-            // 15 s por si el usuario habla tarde, pero el silencio tras hablar
-            // se corta antes (5 s / 3 s) para responder sin demora.
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 2_000L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 5_000L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3_000L)
+            // Estilo Siri: el micrófono sigue abierto hasta 15 s por si el
+            // usuario habla tarde; la pausa tras hablar corta antes (2,5 s)
+            // pero se tolera una duda larga (6 s) sin cortar la frase.
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1_500L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 6_000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2_500L)
         }
         try {
             recognizer?.startListening(intent)
@@ -151,8 +172,8 @@ class SpeechEngine(private val context: Context) {
     }
 
     private companion object {
-        const val LANG_CO = "es-CO"
-        const val LANG_ES = "es-ES"
+        /** Dialectos en orden de preferencia (con reintento automático). */
+        val LANG_CHAIN = listOf("es-CO", "es-419", "es-ES")
         const val NO_HEARD = "No lo escuché. Repita, por favor."
     }
 }

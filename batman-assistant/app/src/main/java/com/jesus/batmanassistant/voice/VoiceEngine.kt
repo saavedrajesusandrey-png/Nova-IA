@@ -62,6 +62,18 @@ class VoiceEngine(
                     }
                 }
 
+                // Calidad de audio: se declara como «voz de asistente» para
+                // que salga procesada y por el canal correcto del sistema.
+                try {
+                    engine.setAudioAttributes(
+                        android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                } catch (_: Throwable) {
+                }
+
                 pickMaleVoice(engine)   // primero la voz…
                 engine.setPitch(pitch)   // …y después tono y ritmo (pueden
                 engine.setSpeechRate(speechRate)  // reiniciarse al cambiar de voz)

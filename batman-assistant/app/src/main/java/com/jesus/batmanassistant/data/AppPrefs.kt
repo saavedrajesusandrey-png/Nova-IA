@@ -48,6 +48,29 @@ class AppPrefs(context: Context) {
         }
 
     /**
+     * Confirmar las acciones en voz alta. **Apagado (por defecto)**: las
+     * órdenes (abrir apps, linterna, mensajes…) se ejecutan **sin hablar**,
+     * solo con una vibración corta. Los saludos, la hora y las preguntas
+     * sí se contestan en voz alta igual.
+     */
+    var confirmActions: Boolean
+        get() = prefs.getBoolean(KEY_CONFIRM_ACTIONS, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_CONFIRM_ACTIONS, value).apply()
+        }
+
+    /**
+     * Escucha mientras el asistente habla (interrupción tipo Siri): si el
+     * usuario da una orden justo después de «Oye Batman» —incluso mientras
+     * aún saluda— se escucha de inmediato y se corta lo que se esté diciendo.
+     */
+    var bargeIn: Boolean
+        get() = prefs.getBoolean(KEY_BARGE_IN, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_BARGE_IN, value).apply()
+        }
+
+    /**
      * Momento de la última consulta de actualización: el servicio la repite
      * como máximo una vez por día (no gastar datos ni batería de más).
      */
@@ -63,5 +86,7 @@ class AppPrefs(context: Context) {
         const val KEY_SERVICE_ENABLED = "service_enabled"
         const val KEY_USER_NAME = "user_name"
         const val KEY_LAST_UPDATE_CHECK = "last_update_check"
+        const val KEY_CONFIRM_ACTIONS = "confirm_actions"
+        const val KEY_BARGE_IN = "barge_in"
     }
 }

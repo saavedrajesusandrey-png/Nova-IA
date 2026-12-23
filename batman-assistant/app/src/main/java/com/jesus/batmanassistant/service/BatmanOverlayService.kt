@@ -118,6 +118,19 @@ class BatmanOverlayService : android.app.Service() {
      */
     private var flowGen = 0
 
+    /**
+     * Flujo para el que hay un reconocedor de voz activo (-1 = ninguno):
+     * evita destruir y recrear el micrófono cuando el saludo termina mientras
+     * el usuario ya se puso a hablar («Oye Batman» + orden de una vez).
+     */
+    private var listeningGen = -1
+
+    /** Texto que el asistente está diciendo (para filtrar su propio eco). */
+    private var speakingText: String? = null
+
+    /** true mientras se procesa una orden (no arrancar otra escucha). */
+    private var processingCommand = false
+
     // ------------------------------------------------------------------ ciclo
     override fun onCreate() {
         super.onCreate()
@@ -489,6 +502,9 @@ class BatmanOverlayService : android.app.Service() {
             return
         }
         flowGen++                       // invalida todos los callbacks viejos
+        listeningGen = -1
+        processingCommand = false
+        speakingText = null
         voice.stop()                    // corta el TTS y libera su onDone
         speech.destroy()                // libera el micrófono del reconocedor
         mainHandler.removeCallbacksAndMessages(null)   // cancela reintentos
@@ -508,6 +524,9 @@ class BatmanOverlayService : android.app.Service() {
      */
     private fun onCircleDismiss() {
         flowGen++                            // invalida callbacks viejos
+        listeningGen = -1
+        processingCommand = false
+        speakingText = null
         voice.stop()                         // corta el TTS
         speech.destroy()                     // libera el micrófono
         mainHandler.removeCallbacksAndMessages(null)
@@ -543,25 +562,60 @@ class BatmanOverlayService : android.app.Service() {
         setMode(CircleMode.SPEAKING)
         silentAttempts = 0
         followUpTurns = 0
+        listeningGen = -1
+        processingCommand = false
 
-        voice.speak(Greetings.next(prefs.userName)) {
-            // onDone: el saludo terminó → AHORA sí abrimos el micrófono
-            if (gen == flowGen) startListeningAfterGreeting(gen)
+        val greeting = Greetings.next(prefs.userName)
+        speakingText = greeting
+        voice.speak(greeting) {
+            // onDone: el saludo terminó → se abre el micrófono (si el modo
+            // «hablar de una vez» todavía no lo había abierto).
+            if (gen == flowGen && !processingCommand) startListeningAfterGreeting(gen)
+            // El texto se conserva unos segundos para seguir detectando el
+            // eco del altavoz aunque el TTS haya terminado.
+            forgetSpeakingTextLater(greeting)
+        }
+
+        // «Oye Batman» + orden de una vez: si ya estás hablando, se escucha
+        // desde el principio sin esperar a que termine el saludo.
+        if (prefs.bargeIn) {
+            mainHandler.postDelayed(
+                { if (gen == flowGen) startListeningAfterGreeting(gen) },
+                300
+            )
         }
     }
 
     private fun startListeningAfterGreeting(gen: Int) {
         if (gen != flowGen) return
+        if (processingCommand) return        // se está resolviendo una orden
+        if (listeningGen == gen) return      // ya está escuchando (no reiniciar)
+        listeningGen = gen
         setMode(CircleMode.LISTENING)
         speech.listen(
             onResult = { text ->
-                if (gen == flowGen) handleCommand(text, gen)
+                if (gen == flowGen) {
+                    listeningGen = -1
+                    if (isEchoOfAssistant(text)) {
+                        // Era la voz del propio asistente (altavoz): no se
+                        // atiende y se sigue escuchando.
+                        mainHandler.postDelayed(
+                            { if (gen == flowGen) startListeningAfterGreeting(gen) },
+                            300
+                        )
+                    } else {
+                        handleCommand(text, gen)
+                    }
+                }
             },
             onError = { message ->
                 if (gen == flowGen) {
+                    listeningGen = -1
                     setMode(CircleMode.SPEAKING)
+                    speakingText = message
                     voice.speak(message) {
-                        if (gen == flowGen) resumeListening(gen)
+                        if (gen == flowGen && !processingCommand) resumeListening(gen)
+                        forgetSpeakingTextLater(message)
                     }
                 }
             },
@@ -569,7 +623,10 @@ class BatmanOverlayService : android.app.Service() {
                 if (gen == flowGen) circle?.setLevel(rms)
             },
             onSilent = {
-                if (gen == flowGen) onSilence(gen)
+                if (gen == flowGen) {
+                    listeningGen = -1
+                    onSilence(gen)
+                }
             }
         )
     }
@@ -589,34 +646,131 @@ class BatmanOverlayService : android.app.Service() {
     }
 
     private fun handleCommand(text: String, gen: Int) {
+        if (gen != flowGen) return
         Log.i(TAG, "Orden: $text (flujo #$gen)")
         silentAttempts = 0
+        processingCommand = true
+        speakingText = null
+        voice.stop()                // corta el saludo si aún está hablando
         scope.launch {
-            if (gen != flowGen) return@launch
-            val result = router.route(text)          // locales + Gemini/búsqueda
-            if (gen != flowGen) return@launch
-            CommandLog.add(this@BatmanOverlayService, text, result.spoken)
+            try {
+                if (gen != flowGen) return@launch
+                val result = router.route(text)          // locales + Gemini/búsqueda
+                if (gen != flowGen) return@launch
+                CommandLog.add(this@BatmanOverlayService, text, result.spoken)
 
-            circle?.setLevel(0f)
-            setMode(CircleMode.SPEAKING)
-            voice.speak(shorten(result.spoken)) {
-                if (gen != flowGen) return@speak
-                if (result.stopService) {
-                    prefs.serviceEnabled = false   // apagado por voz: no reencender solo
-                    stopSelf()
-                } else {
-                    // Modo Siri: se sigue escuchando un turno más sin tener
-                    // que volver a decir «Oye Batman».
-                    followUpTurns++
-                    if (followUpTurns <= MAX_FOLLOW_UP) {
-                        silentAttempts = 0
-                        startListeningAfterGreeting(gen)
+                circle?.setLevel(0f)
+
+                // Acción en silencio (ajuste «confirmar acciones» apagado): se
+                // ejecuta y solo vibra, sin hablar — como se pidió. Los errores
+                // (contacto no encontrado, permiso faltante…) sí se dicen.
+                val error = isSpokenError(result.spoken)
+                if (result.isAction && !prefs.confirmActions && !error) {
+                    processingCommand = false
+                    vibrateOnce()
+                    if (result.stopService) {
+                        prefs.serviceEnabled = false
+                        stopSelf()
                     } else {
-                        resumeListening(gen)
+                        continueFlow(gen)
                     }
+                    return@launch
+                }
+
+                setMode(CircleMode.SPEAKING)
+                val answer = shorten(result.spoken)
+                speakingText = answer
+                processingCommand = false
+                voice.speak(answer) {
+                    forgetSpeakingTextLater(answer)
+                    if (gen != flowGen || processingCommand) return@speak
+                    if (result.stopService) {
+                        prefs.serviceEnabled = false   // apagado por voz: no reencender solo
+                        stopSelf()
+                    } else {
+                        continueFlow(gen)
+                    }
+                }
+                // Interrupción tipo Siri: si el usuario habla mientras responde,
+                // se corta la respuesta y se atiende la orden nueva.
+                if (prefs.bargeIn && !result.stopService) {
+                    mainHandler.postDelayed(
+                        { if (gen == flowGen) startListeningAfterGreeting(gen) },
+                        400
+                    )
+                }
+            } catch (t: Throwable) {
+                // Nunca se queda colgado: se avisa en el log y se vuelve a
+                // escuchar «Oye Batman» como si nada hubiera pasado.
+                Log.e(TAG, "Error al procesar la orden: $t")
+                processingCommand = false
+                if (gen == flowGen) {
+                    vibrateOnce()
+                    resumeListening(gen)
                 }
             }
         }
+    }
+
+    /**
+     * Sigue el modo Siri tras responder: un turno más de escucha sin tener
+     * que repetir «Oye Batman», o vuelta al reposo si ya hubo varios.
+     */
+    private fun continueFlow(gen: Int) {
+        if (gen != flowGen) return
+        followUpTurns++
+        if (followUpTurns <= MAX_FOLLOW_UP) {
+            silentAttempts = 0
+            startListeningAfterGreeting(gen)
+        } else {
+            resumeListening(gen)
+        }
+    }
+
+    /**
+     * ¿Lo reconocido es el eco del altavoz con lo que el asistente acaba de
+     * decir (saludo o respuesta)? Si la mayoría de las palabras escuchadas
+     * aparecen en el mensaje en curso, era el propio asistente.
+     */
+    private fun isEchoOfAssistant(text: String): Boolean {
+        val spoken = speakingText ?: return false
+        val heard = echoTokens(text)
+        if (heard.isEmpty()) return false
+        val said = echoTokens(spoken).toSet()
+        if (said.isEmpty()) return false
+        val hits = heard.count { it in said }
+        return hits >= maxOf(1, (heard.size * 0.6).toInt())
+    }
+
+    /** Palabras limpias (sin acentos ni puntuación) de una frase. */
+    private fun echoTokens(text: String): List<String> =
+        java.text.Normalizer.normalize(
+            text.lowercase(java.util.Locale("es")),
+            java.text.Normalizer.Form.NFD
+        )
+            .replace(Regex("\\p{M}"), "")
+            .replace(Regex("[^a-z0-9 ]"), " ")
+            .split(Regex("\\s+"))
+            .filter { it.length > 2 }
+
+    /** Deja de contar como eco el texto [text] pasados4 segundos. */
+    private fun forgetSpeakingTextLater(text: String) {
+        mainHandler.postDelayed({
+            if (speakingText == text) speakingText = null
+        }, 4_000)
+    }
+
+    /**
+     * ¿Es un mensaje de error? Aunque las acciones se ejecuten en silencio,
+     * un error (contacto inexistente, permiso faltante…) siempre se dice.
+     */
+    private fun isSpokenError(text: String): Boolean {
+        val t = text.trim().lowercase(java.util.Locale("es"))
+        return t.startsWith("no ") || t.startsWith("falta") ||
+            t.startsWith("necesito") || t.startsWith("no pude") ||
+            t.startsWith("no encuentro") || t.startsWith("no lo escuch") ||
+            t.startsWith("el reconocedor") || t.startsWith("no tengo") ||
+            t.startsWith("esta no")
     }
 
     /**
@@ -637,6 +791,9 @@ class BatmanOverlayService : android.app.Service() {
     private fun resumeListening(gen: Int) {
         if (gen != flowGen) return
         busy = false
+        listeningGen = -1
+        processingCommand = false
+        speakingText = null
         setMode(CircleMode.IDLE)
         startWakeWord()
     }

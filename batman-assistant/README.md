@@ -9,7 +9,34 @@ saludo en voz alta, escucha, acción real o búsqueda en vivo.
 
 ---
 
-## ✨ Novedades (v1.5)
+## ✨ Novedades (v1.6)
+
+- 💬 **Mensaje de WhatsApp con el texto dictado**: *«Envía mensaje a Yuli
+  diciendo ok, hola»* → abre el chat con el mensaje **ya escrito** (tocá
+  «enviar»: WhatsApp no permite enviarlo solo, por seguridad del sistema).
+  *«Mándale mensaje a María»* (sin texto) abre la conversación directo.
+- 🗨️ **Chat de cualquier persona**: *«Abre el chat de Yuli»*, *«Chat con
+  María»*, *«Escribe a Juan»* → busca el contacto en tu agenda y abre la
+  charla en WhatsApp (o la app de WhatsApp si nombrás a la app).
+- ⚡ **Orden de una vez (tipo Siri)**: decís *«Oye Batman»* y **seguís
+  hablando de inmediato**: no esperás a que termine el saludo — se abre el
+  micrófono a los 0,3 s y tu orden se cumple igual. Si lo que se escucha es
+  el eco del propio altavoz (saludo o respuesta), se descarta y sigue
+  escuchando. También **corta la respuesta** si le hablás mientras habla.
+- 🤫 **Las acciones no hablan**: por defecto las órdenes (abrir apps,
+  linterna, modo vibración, enviar mensajes…) se ejecutan **sin responder**,
+  solo con una vibración corta. Saludos, hora y preguntas se contestan
+  igual. Switch *«Confirmar acciones en voz alta»* si querés volver a
+  oírlas.
+- 🎧 **Escucha y audio mejorados**: resultados parciales (corta solo cuando
+  dejás de hablar, sin cortarte a mitad de frase), 3 candidatos y elegida la
+  mejor frase, dialectos es-CO → es-419 → es-ES con reintento automático,
+  reintento silencioso si el micrófono está ocupado, y el TTS del sistema
+  declarado como «voz de asistente» para una salida de audio más limpia.
+
+> **v1.5:** tu nombre en lugar de «señor», el «×» cierra sin apagar (se
+> puede decir «Oye Batman» de nuevo al instante), abrir cualquier app
+> instalada y estado de GPU/temperatura/RAM/CPU por voz.
 
 - 👤 **Tu nombre, no «señor»**: al iniciar aparece la tarjeta
   **«¿Cómo te llamás?»** — cargá tu nombre y el asistente te saluda y te
@@ -182,9 +209,13 @@ círculo sin activar la escucha).
 2. La app saluda con una frase **corta y variada** según la hora, con la
    pregunta bien formulada: *«Buenas tardes. ¿En qué puedo ayudarle?»* o
    *«Aquí estoy. ¿En qué puedo colaborar?»*.
-3. **Solo cuando termina de hablar** abre el micrófono (`UtteranceProgressListener.onDone`).
-4. Decí la orden → se ejecuta o se responde en voz alta (2-3 oraciones) con la
-   **voz humana** de la nube.
+3. El micrófono se abre **en cuanto empezás a hablar**: si decís la orden
+   seguida de «Oye Batman» no esperás el saludo (se corta solo); si no
+   hablás, se abre igual a los 0,3 s (o al terminar el saludo).
+4. Decí la orden → se ejecuta (las acciones se cumplen **en silencio**, con
+   una vibración) o se responde en voz alta (2-3 oraciones) con la
+   **voz humana** de la nube. Si querés oír también las acciones, activá
+   *«Confirmar acciones en voz alta»*.
 5. Si **no hablás**, no se cierra: vuelve a escuchar en silencio unas veces
    (con una vibración corta) y recién entonces vuelve al reposo.
 6. **Modo Siri**: después de responder te **sigue escuchando** unos turnos más
@@ -202,6 +233,8 @@ Ejemplos de órdenes:
 |---|---|
 | Apps | *«Abrí WhatsApp»*, *«Abrí YouTube»*, *«Abrí la cámara»*, *«Abrí Spotify»* |
 | Cualquier app | *«Abre Free Fire»*, *«Abre Mercado Libre»*, *«Abre Instagram»*, *«Inicia TikTok»* |
+| Chat de alguien | *«Abre el chat de Yuli»*, *«Chat con María»*, *«Escribe a Juan»* |
+| Mensaje dictado | *«Envía mensaje a Yuli diciendo ok, hola»*, *«Mándale mensaje a María que diga llego»* |
 | GPU / gaming | *«¿Cómo está la GPU?»*, *«¿Cuánta temperatura tiene?»*, *«¿Cuánta RAM libre queda?»*, *«¿En cuánto está la CPU?»* |
 | Google | *«Buscá recetas de pasta en Google»*, *«¿Qué es el bitcoin?»*, *«Abrí Google»* |
 | Mensajes | *«Abrí mensajes»*, *«Escribile a María en WhatsApp»*, *«Abrí WhatsApp»* |
@@ -248,10 +281,13 @@ app/src/main/java/com/jesus/batmanassistant/
 palabra clave / botón (Vosk offline, pantalla apagada)
    → wake.stop()                (libera el micrófono)
    → TTS: saludo variado (Greetings.next(), por hora del día)
-   → onDone                     (¡recién acá se abre el micrófono!)
-   → STT: orden del usuario
+   → STT: se abre a los 0,3 s o en cuanto el usuario habla
+          (si lo escuchado es el eco del propio altavoz, se descarta
+           y se sigue escuchando — nunca se atiende el eco)
    → CommandRouter (local o Gemini+Search)
    → TTS: respuesta corta con voz humana (nube → respaldo local)
+          · las acciones se ejecutan en silencio (solo vibración)
+          · si el usuario le habla mientras responde, se corta
    → wake.start()               (vuelve a escuchar «Oye Batman»)
 ```
 

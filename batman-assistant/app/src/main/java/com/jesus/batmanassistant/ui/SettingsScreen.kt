@@ -153,6 +153,8 @@ fun SettingsRoute(activity: FragmentActivity) {
     var humanVoice by remember { mutableStateOf(appPrefs.humanVoice) }
     var stealthCircle by remember { mutableStateOf(appPrefs.stealthCircle) }
     var userName by remember { mutableStateOf(appPrefs.userName) }
+    var confirmActions by remember { mutableStateOf(appPrefs.confirmActions) }
+    var bargeIn by remember { mutableStateOf(appPrefs.bargeIn) }
     val voskStatus by VoskModel.status.collectAsState()
 
     fun startService() {
@@ -206,6 +208,16 @@ fun SettingsRoute(activity: FragmentActivity) {
             appPrefs.userName = value
             userName = value
         },
+        confirmActions = confirmActions,
+        onConfirmActionsChange = { value ->
+            appPrefs.confirmActions = value
+            confirmActions = value
+        },
+        bargeIn = bargeIn,
+        onBargeInChange = { value ->
+            appPrefs.bargeIn = value
+            bargeIn = value
+        },
         update = update,
         updateProgress = updateProgress,
         updateInstalling = updateInstalling,
@@ -231,6 +243,10 @@ private fun SettingsScreen(
     voskStatus: VoskModel.Status,
     userName: String,
     onUserNameChange: (String) -> Unit,
+    confirmActions: Boolean,
+    onConfirmActionsChange: (Boolean) -> Unit,
+    bargeIn: Boolean,
+    onBargeInChange: (Boolean) -> Unit,
     update: UpdateChecker.Available?,
     updateProgress: Int,
     updateInstalling: Boolean,
@@ -501,6 +517,73 @@ private fun SettingsScreen(
                     Switch(
                         checked = stealthCircle,
                         onCheckedChange = onStealthChange,
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = BatmanColors.Accent,
+                            checkedThumbColor = Color(0xFF141414)
+                        )
+                    )
+                }
+
+                HorizontalDivider(
+                    color = BatmanColors.Border,
+                    modifier = Modifier.padding(vertical = 10.dp)
+                )
+
+                // ------------------------------------ órdenes sin respuesta
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "Confirmar acciones en voz alta",
+                            color = BatmanColors.TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Apagado (por defecto): «abre WhatsApp», «encendé la " +
+                                "linterna» o «envia mensaje» se ejecutan sin hablar, " +
+                                "solo con una vibración. Los saludos, la hora y las " +
+                                "preguntas sí se contestan.",
+                            color = BatmanColors.TextSecondary,
+                            fontSize = 11.5.sp,
+                            lineHeight = 15.sp
+                        )
+                    }
+                    Switch(
+                        checked = confirmActions,
+                        onCheckedChange = onConfirmActionsChange,
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = BatmanColors.Accent,
+                            checkedThumbColor = Color(0xFF141414)
+                        )
+                    )
+                }
+
+                HorizontalDivider(
+                    color = BatmanColors.Border,
+                    modifier = Modifier.padding(vertical = 10.dp)
+                )
+
+                // ------------------------- orden inmediata / interrupción
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "Orden de una vez (tipo Siri)",
+                            color = BatmanColors.TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Si decís «Oye Batman» y seguis hablando de inmediato, " +
+                                "se escucha sin esperar el saludo. También corta lo que " +
+                                "esté diciendo si le hablás mientras responde.",
+                            color = BatmanColors.TextSecondary,
+                            fontSize = 11.5.sp,
+                            lineHeight = 15.sp
+                        )
+                    }
+                    Switch(
+                        checked = bargeIn,
+                        onCheckedChange = onBargeInChange,
                         colors = SwitchDefaults.colors(
                             checkedTrackColor = BatmanColors.Accent,
                             checkedThumbColor = Color(0xFF141414)
