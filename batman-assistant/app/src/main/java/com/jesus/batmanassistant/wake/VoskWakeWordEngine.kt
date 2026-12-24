@@ -109,7 +109,8 @@ class VoskWakeWordEngine(
      * clave (y en ese caso el micrófono ya quedó liberado).
      */
     private fun captureLoop(model: Model): Boolean {
-        val rec = Recognizer(model, SAMPLE_RATE)
+        // Vosk espera la frecuencia como Float (16 kHz → 16000.0).
+        val rec = Recognizer(model, SAMPLE_RATE.toFloat())
         try {
             val minBuffer = AudioRecord.getMinBufferSize(
                 SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT

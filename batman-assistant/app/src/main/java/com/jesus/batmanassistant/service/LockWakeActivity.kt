@@ -61,7 +61,14 @@ class LockWakeActivity : Activity() {
             val keyguard = getSystemService(android.content.Context.KEYGUARD_SERVICE)
                 as? android.app.KeyguardManager
             if (keyguard?.isKeyguardLocked == true && !keyguard.isDeviceSecure) {
-                keyguard.requestDismissKeyguard(this, null)
+                keyguard.requestDismissKeyguard(
+                    this,
+                    object : android.app.KeyguardManager.KeyguardDismissCallback() {
+                        override fun onDismissSucceeded() {}
+                        override fun onDismissCancelled() {}
+                        override fun onDismissError() {}
+                    }
+                )
             }
         } catch (_: Throwable) {
         }
