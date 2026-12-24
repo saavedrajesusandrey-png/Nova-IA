@@ -87,18 +87,20 @@ class SpeechEngine(private val context: Context) {
                     return
                 }
 
-                // Micrófono ocupado o error de audio transitorio: se reintenta
-                // solito (sin hablar) en vez de molestar con un mensaje. Solo
-                // si este reconocedor sigue siendo el activo.
+                // Error transitorio (micrófono ocupado, red o servidor):
+                // se reintenta solito (sin hablar) en vez de molestar.
                 val transient =
                     error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
-                        error == SpeechRecognizer.ERROR_AUDIO
-                if (transient && retries < 2 && recognizer === r) {
+                        error == SpeechRecognizer.ERROR_AUDIO ||
+                        error == SpeechRecognizer.ERROR_NETWORK ||
+                        error == SpeechRecognizer.ERROR_SERVER ||
+                        error == SpeechRecognizer.ERROR_CLIENT
+                if (transient && retries < 3 && recognizer === r) {
                     retries++
                     android.os.Handler(android.os.Looper.getMainLooper())
                         .postDelayed({
                             if (recognizer === r) startListening(onResult, onError, onRms, onSilent)
-                        }, 300)
+                        }, 250)
                     return
                 }
 
@@ -109,6 +111,19 @@ class SpeechEngine(private val context: Context) {
                         error == SpeechRecognizer.ERROR_NO_MATCH)
                 ) {
                     onSilent()
+                    return
+                }
+
+                // Error desconocido: se reintenta una vez en silencio antes
+                // de avisar (muchos códigos raros son transitorios).
+                if (retries < 1 && recognizer === r &&
+                    error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
+                ) {
+                    retries++
+                    android.os.Handler(android.os.Looper.getMainLooper())
+                        .postDelayed({
+                            if (recognizer === r) startListening(onResult, onError, onRms, onSilent)
+                        }, 400)
                     return
                 }
                 onError(friendlyError(error))
@@ -146,11 +161,11 @@ class SpeechEngine(private val context: Context) {
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
 
             // Estilo Siri: el micrófono sigue abierto hasta 15 s por si el
-            // usuario habla tarde; la pausa tras hablar corta antes (2,5 s)
-            // pero se tolera una duda larga (6 s) sin cortar la frase.
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1_500L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 6_000L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2_500L)
+            // usuario habla tarde; la pausa tras hablar corta antes (4 s) y
+            // se acepta una frase corta desde 1 s para responder más rápido.
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1_000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 4_000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1_500L)
         }
         try {
             recognizer?.startListening(intent)

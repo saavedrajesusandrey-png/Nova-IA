@@ -40,6 +40,9 @@
     <!-- ===== ACTUALIZACIÓN PROPIA: instalar el APK nuevo desde la app ===== -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- ===== TODAS LAS APPS: «abre Free Fire», «abre Mercado Libre»… ===== -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
     <uses-feature android:name="android.hardware.microphone" android:required="true" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
@@ -92,6 +95,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Ventana invisible: prende la pantalla para escuchar la orden con
+             el celular bloqueado. Mide 1 px, es transparente y no roba toques. -->
+        <activity
+            android:name=".service.LockWakeActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <!-- Servicio en primer plano: micrófono (escucha) + specialUse (overlay) -->
         <service

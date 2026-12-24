@@ -9,6 +9,41 @@ saludo en voz alta, escucha, acción real o búsqueda en vivo.
 
 ---
 
+## ✨ Novedades (v1.7)
+
+- 🦇 **Una sola voz, la de Batman**: siempre la misma (la grave *Fenrir* de
+  Gemini) y, sin internet, la voz del sistema. Se sacaron los respaldos que
+  **cambiaban la voz a mitad de conversación** (otra voz de Gemini y el TTS
+  de Google): ahora el tono es uno solo de principio a fin.
+- ⚡ **Órdenes al instante**: el micrófono se abre a los **0,15 s** de decir
+  «Oye Batman» (antes 0,3 s), el eco del altavoz se descarta y se vuelve a
+  escuchar **al instante** (0,15 s), el silencio corta antes (**4 s** en vez
+  de 6) y si el micrófono está ocupado se reintenta a los **0,25 s**.
+- 🔒 **Hablando con el celular bloqueado**: si decís «Oye Batman» con la
+  pantalla apagada o bloqueada, el asistente **enciende la pantalla solo
+  para escuchar** (ventana invisible de 1×1 px que no toca nada), el círculo
+  queda **visible y tocable sobre la pantalla de bloqueo** y, al terminar la
+  charla, la pantalla vuelve a apagarse sola.
+- 🗣️ **Solo tu voz lo despierta (identificación de voz)**: la primera
+  persona que diga «Oye Batman» queda identificada como **dueña** — su
+  huella de voz (26 valores calculados en el teléfono, sin internet ni
+  modelos). Después, cada intento se compara: si habla otra persona, el
+  asistente **no se activa** (ni vibra ni dice nada). En *Voz y escucha*
+  están el switch **«Solo mi voz»** y el botón **«Volver a registrar mi
+  voz»** por si la registró alguien de más.
+- 📲 **Permiso para abrir todas las apps**: `QUERY_ALL_PACKAGES` → reconoce
+  y abre **cualquier app instalada** (también las que antes no aparecían) y
+  compara los nombres **sin tildes ni mayúsculas** («clash royale» encuentra
+  *Clash Royale*).
+- 🧹 **Pulido general**: ventana de bloqueo sin tareas huérfanas, micrófono
+  de la palabra clave liberado siempre en su hilo, TTS con enfoque de audio
+  en ambas rutas y textos de ajustes actualizados.
+
+> **v1.6:** chat de cualquier persona, mensaje dictado con el texto escrito,
+> abrir cualquier app instalada, «orden de una vez» tipo Siri, acciones en
+> silencio (solo vibración), escucha y audio mejorados y barge-in «Oye
+> Batman».
+
 ## ✨ Novedades (v1.6)
 
 - 💬 **Mensaje de WhatsApp con el texto dictado**: *«Envía mensaje a Yuli
@@ -84,13 +119,12 @@ saludo en voz alta, escucha, acción real o búsqueda en vivo.
 - ✋ **Tocá el círculo para cortarlo**: mientras habla o escucha, un toque lo
   detiene y escucha de inmediato (como tocar la onda de Siri).
 - ⚡ **Respuestas cortas y ágiles**: máximo dos frases cortadas **en el borde
-  de una palabra**, saludos cortos y micrófono que corta el silencio en 5 s
-  en vez de 8.
+  de una palabra**, saludos cortos y micrófono que corta el silencio antes
+  (ver v1.7).
 - 💬 **Saludos con la pregunta bien formulada**: *«Buenas tardes. ¿En qué
   puedo ayudarle?»*, *«Aquí estoy. ¿En qué puedo colaborar?»*.
 - 👔 **Voz de Batman (hombre)**: tono grave (0.68), voz masculina en español
-  si el teléfono la trae, y en la nube la voz masculina **Fenrir** de Gemini
-  (con respaldo automático si el modelo no la conoce).
+  si el teléfono la trae, y en la nube la voz masculina **Fenrir** de Gemini.
 - 🕶️ **Círculo oculto en segundo plano** (opción activada por defecto): el
   celular luce **normal**, sin logo flotante; el círculo aparece solo al decir
   «Oye Batman» o al tocarlo, y desaparece al volver al reposo.
@@ -116,7 +150,7 @@ saludo en voz alta, escucha, acción real o búsqueda en vivo.
 - ⚙️ En la app: switch **«Voz humana (nube)»**, **«Círculo oculto en segundo
   plano»** y estado del motor de escucha.
 
-> **v1.1:** voz humana en la nube (Gemini → Google Translate → sistema) y
+> **v1.1:** voz humana en la nube (Gemini → sistema) y
 > escucha offline **Vosk** (39 MB, una sola vez) para «Oye Batman» con el
 > celular en el bolsillo.
 

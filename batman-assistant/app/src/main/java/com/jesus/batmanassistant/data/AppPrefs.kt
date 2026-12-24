@@ -8,8 +8,9 @@ class AppPrefs(context: Context) {
     private val prefs = context.getSharedPreferences("batman_prefs", Context.MODE_PRIVATE)
 
     /**
-     * Voz humana por internet: Gemini TTS si hay clave → Google Translate
-     * (gratis) → voz del sistema como último respaldo.
+     * Voz humana por internet: la **voz única de Batman** (Gemini) cuando
+     * hay clave; sin clave o sin red se usa la voz del sistema (siempre la
+     * misma, para que el tono no cambie a mitad de conversación).
      */
     var humanVoice: Boolean
         get() = prefs.getBoolean(KEY_HUMAN_VOICE, true)
@@ -80,6 +81,32 @@ class AppPrefs(context: Context) {
             prefs.edit().putLong(KEY_LAST_UPDATE_CHECK, value).apply()
         }
 
+    /**
+     * Identificación de voz («solo mi voz»): con este ajuste activado, la
+     * palabra clave «Oye Batman» **solo responde a la voz registrada** y
+     * cualquier otra persona no puede usar el asistente.
+     */
+    var voiceLock: Boolean
+        get() = prefs.getBoolean(KEY_VOICE_LOCK, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_VOICE_LOCK, value).apply()
+        }
+
+    /**
+     * Huella de voz registrada (base64 de [com.jesus.batmanassistant.voice.VoicePrint]).
+     * Vacío = todavía no registró ninguna voz.
+     */
+    var voicePrint: String
+        get() = prefs.getString(KEY_VOICE_PRINT, "") ?: ""
+        set(value) {
+            prefs.edit().putString(KEY_VOICE_PRINT, value).apply()
+        }
+
+    /** Borra la huella: la próxima orden vuelve a registrar una voz. */
+    fun clearVoicePrint() {
+        prefs.edit().remove(KEY_VOICE_PRINT).apply()
+    }
+
     private companion object {
         const val KEY_HUMAN_VOICE = "human_voice"
         const val KEY_STEALTH_CIRCLE = "stealth_circle"
@@ -88,5 +115,7 @@ class AppPrefs(context: Context) {
         const val KEY_LAST_UPDATE_CHECK = "last_update_check"
         const val KEY_CONFIRM_ACTIONS = "confirm_actions"
         const val KEY_BARGE_IN = "barge_in"
+        const val KEY_VOICE_LOCK = "voice_lock"
+        const val KEY_VOICE_PRINT = "voice_print"
     }
 }

@@ -113,9 +113,14 @@ class CommandRouter(
             return Result(thanks.random())
         }
         val greetings = listOf("hola", "buenos dias", "buenas tardes", "buenas noches", "que tal")
-        return if (greetings.any { q == it || q.startsWith("$it ") || q.startsWith("$it batman") }) {
-            Result(Greetings.reply(AppPrefs(context).userName))
-        } else null
+        val hit = greetings.firstOrNull { q == it || q.startsWith("$it ") || q.startsWith("$it batman") }
+            ?: return null
+        // «buenas noches, ¿qué hora es?» → el saludo no debe tapar la orden:
+        // si después del saludo queda una pregunta u orden conocida, se
+        // deja pasar para que la responda el handler que corresponde.
+        val rest = q.removePrefix(hit).trim()
+        if (rest.isNotEmpty() && REST_OF_COMMAND_REGEX.containsMatchIn(rest)) return null
+        return Result(Greetings.reply(AppPrefs(context).userName))
     }
 
     private fun horaFecha(q: String): Result? {
@@ -228,8 +233,9 @@ class CommandRouter(
      */
     private fun chatPersona(raw: String): Result? {
         val q = raw.lowercase(Locale("es"))
+        val qFlat = deaccent(q)   // «conversación» → «conversacion»
         val wantsChat = listOf("chat", "conversacion", "chatear", "chatea", "hablar con")
-            .any { q.contains(it) }
+            .any { qFlat.contains(it) }
         if (!wantsChat) return null
 
         val name = CHAT_NAME_REGEX.find(q)?.groupValues?.get(1)?.let(::cleanName)
@@ -252,13 +258,17 @@ class CommandRouter(
      */
     private fun enviarMensaje(raw: String): Result? {
         val q = raw.lowercase(Locale("es"))
-        if (SEND_VERBS.none { q.contains(it) }) return null
+        // Verbos con o sin tilde: «envía» y «envia» deben matchear igual.
+        val qFlat = deaccent(q)
+        if (SEND_VERBS.none { qFlat.contains(it) }) return null
 
         // 1) Con texto dictado: «…diciendo ok hola», «…que diga hola»
         MESSAGE_TEXT_REGEX.find(q)?.let { m ->
             val content = m.groupValues[1].trim().trim('.', ',', ';', ' ', '\n')
             if (content.isNotEmpty()) {
                 val left = q.substring(0, m.range.first)
+                // El nombre se conserva con tildes: así «María» matchea el
+                // contacto guardado con tilde.
                 val name = SEND_NAME_REGEX.find(left)?.groupValues?.get(1)
                     ?.let(::cleanName).orEmpty()
                 if (name.length >= 2) return openWhatsappWithText(name, content)
@@ -272,6 +282,12 @@ class CommandRouter(
 
         return null
     }
+
+    /** Quita tildes y «ñ»→«n» para comparar palabras sin importar acentos. */
+    private fun deaccent(text: String): String =
+        Normalizer.normalize(text, Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}"), "")
+            .replace("ñ", "n")
 
     /** Limpia el nombre capturado: quita «en whatsapp», «por favor», etc. */
     private fun cleanName(raw: String): String = raw
@@ -778,7 +794,7 @@ class CommandRouter(
      * («Free Fire», «Mercado Libre», «Claro»…).
      */
     private fun launchAnyApp(spoken: String): Result? {
-        val want = spoken.lowercase(Locale("es"))
+        val want = deaccent(spoken.lowercase(Locale("es")))
         val handlers: List<android.content.pm.ResolveInfo> = try {
             val main = Intent(Intent.ACTION_MAIN, null).addCategory(Intent.CATEGORY_LAUNCHER)
             context.packageManager.queryIntentActivities(main, 0)
@@ -792,9 +808,12 @@ class CommandRouter(
 
         for (hit in handlers) {
             val info = hit.activityInfo ?: continue
-            val label = hit.loadLabel(context.packageManager).toString()
-                .lowercase(Locale("es"))
-            val pkg = info.packageName.lowercase(Locale("es"))
+            // Se compara sin tildes ni mayúsculas: «reloj», «Reloj» y «clash
+            // royale» vs «Clash Royale» encuentran la app igual.
+            val label = deaccent(
+                hit.loadLabel(context.packageManager).toString().lowercase(Locale("es"))
+            )
+            val pkg = deaccent(info.packageName.lowercase(Locale("es")))
 
             // Las reglas por prefijo/contenido solo valen con nombres largos,
             // para que «Go» o «TV» no se lleven órdenes que no les corresponden.
@@ -982,8 +1001,19 @@ class CommandRouter(
 
         /** «chat de Yuli», «chatea con María», «hablar con Juan» → nombre. */
         val CHAT_NAME_REGEX = Regex(
-            "(?:chate(?:a|ar|o)|chat|conversacion|hablar)\\s+(?:con|de|del)\\s+" +
+            "(?:chate(?:a|ar|o)|chat|conversaci[oó]n|hablar)\\s+(?:con|de|del)\\s+" +
                 "([a-záéíóúñ][a-záéíóúñ ]{2,30})"
+        )
+
+        /**
+         * Si después de un saludo queda algo de esto, el saludo se ignora y
+         * se atiende la orden real («buenas noches, ¿qué hora es?»).
+         */
+        val REST_OF_COMMAND_REGEX = Regex(
+            "que hora|hora es|que dia|fecha|linterna|antorcha|abre|abrir|abri|"+ 
+                "enciende|apaga|mensaje|chat|llama|marca|musica|cancion|"+ 
+                "brillo|volumen|bateria|wifi|bluetooth|alarma|temporizador|"+ 
+                "temperatura|ram|cpu|gpu|apagar|silencio|vibracion|sonido"
         )
 
         /** Verbos que inician el envío de un mensaje. */
@@ -999,10 +1029,11 @@ class CommandRouter(
                 "con este mensaje|diga)\\s*[,;:]?\\s+([\\s\\S]+)$"
         )
 
-        /** «envia mensaje a Yuli» → nombre del contacto (hasta el final). */
+        /** «envia mensaje a Yuli» → nombre del contacto (hasta el final).
+         *  Los verbos toleran tilde: «envía» = «envia». */
         val SEND_NAME_REGEX = Regex(
-            "(?:enviale|enviame|envia|enviar|mandale|mandame|manda|escribile|" +
-                "escribime|escribe)\\s+(?:\\w+\\s+){0,3}?(?:a|al)\\s+" +
+            "(?:env[ií](?:a|le|me)|enviar|mand(?:a|le|me)|escrib(?:e|ile|ime))\\s+" +
+                "(?:\\w+\\s+){0,3}?(?:a|al)\\s+" +
                 "([a-záéíóúñ][a-záéíóúñ ]{2,30})"
         )
 

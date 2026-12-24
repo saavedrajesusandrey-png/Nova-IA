@@ -2,6 +2,8 @@ package com.jesus.batmanassistant.voice
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
@@ -14,15 +16,19 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /**
- * Voz humana por internet con respaldo automático en tres capas:
+ * **La voz de Batman** (una sola, siempre la misma) por internet con
+ * respaldo automático en dos capas:
  *
- *  1. **Gemini TTS** (voz neural de Google) si hay clave de búsqueda.
- *  2. **Google Translate TTS** (gratis, sin clave) — voz natural en español.
- *  3. **Voz del sistema** (TTS local) mediante [onFallback].
+ *  1. **Gemini TTS** con la voz *Fenrir* (voz grave masculina) si hay clave.
+ *  2. **Voz del sistema** (TTS local) mediante [onFallback] si no hay clave
+ *     o no hay internet: siempre la misma voz local, para que el tono no
+ *     cambie a mitad de conversación.
+ *
+ * No se alternan voces distintas: si la nube falla se reintenta una vez con
+ * la misma voz y recién ahí se cae a la local.
  *
  * Siempre termina invocando [onDone] o [onFallback] para que la cadena
  * saludo → micrófono → orden → respuesta nunca se quede colgada.
@@ -44,6 +50,41 @@ class NaturalVoice(
     /** Cada reproducción nueva invalida a la anterior (semántica QUEUE_FLUSH). */
     private var generation = 0
 
+    /**
+     * Enfoque de audio: mientras el asistente habla, la música u otros
+     * apps bajan (duck) y no se pisan con la voz.
+     */
+    private val audioManager: AudioManager =
+        context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private var focusRequest: AudioFocusRequest? = null
+
+    private fun requestAudioFocus() {
+        if (focusRequest != null) return
+        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_PAUSE)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            .setWillPauseWhenDucked(false)
+            .build()
+        focusRequest = req
+        try {
+            audioManager.requestAudioFocus(req)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun abandonAudioFocus() {
+        val req = focusRequest ?: return
+        focusRequest = null
+        try {
+            audioManager.abandonAudioFocusRequest(req)
+        } catch (_: Throwable) {
+        }
+    }
+
     private val cache: File
         get() = File(context.cacheDir, "tts").apply { mkdirs() }
 
@@ -58,37 +99,54 @@ class NaturalVoice(
         onFallback: () -> Unit
     ) {
         release()
+        requestAudioFocus()
+        // Al terminar de hablar (o si falla todo) se suelta el enfoque para
+        // que la música u otros apps vuelvan a su volumen normal.
+        val done: () -> Unit = {
+            abandonAudioFocus()
+            onDone()
+        }
+        val fallback: () -> Unit = {
+            abandonAudioFocus()
+            onFallback()
+        }
         val gen = generation
         if (text.isBlank()) {
-            main.post { onFallback() }
+            main.post { fallback() }
             return
         }
 
         Thread {
-            // 1) Gemini TTS (voz neural, si hay clave)
+            // 1) Gemini TTS: la voz única de Batman (Fenrir), si hay clave.
             val key = apiKeyProvider().trim()
             if (key.isNotEmpty()) {
-                val wav = geminiTts(text, key)
+                // Hasta 2 intentos con la MISMA voz: el primero a veces falla
+                // por la red y no se cambia de voz por eso.
+                var wav = geminiTts(text, key)
+                if (wav == null && gen == generation) {
+                    try {
+                        Thread.sleep(400)
+                    } catch (_: InterruptedException) {
+                    }
+                    wav = geminiTts(text, key)
+                }
                 if (wav != null && gen == generation) {
-                    playFile(wav, onSpeaking, onDone, gen)
+                    playFile(wav, onSpeaking, done, gen)
                     return@Thread
                 }
             }
             if (gen != generation) return@Thread
 
-            // 2) Google Translate (gratis, sin clave)
-            val chunks = chunkText(text)
-            if (chunks.isEmpty()) {
-                main.post { onFallback() }
-                return@Thread
-            }
-            playChunks(chunks, 0, false, onSpeaking, onDone, onFallback, gen)
+            // 2) Sin nube (sin clave o sin internet): la voz del sistema,
+            //    que también es siempre la misma en este teléfono.
+            main.post { fallback() }
         }.start()
     }
 
     /** Detiene la reproducción en curso (antes de hablar una frase nueva). */
     fun release() {
         generation++
+        abandonAudioFocus()
         val current = player
         player = null
         if (current != null) {
@@ -154,77 +212,9 @@ class NaturalVoice(
         }
     }
 
-    private fun playChunks(
-        chunks: List<String>,
-        index: Int,
-        playedAny: Boolean,
-        onSpeaking: (Boolean) -> Unit,
-        onDone: () -> Unit,
-        onFallback: () -> Unit,
-        gen: Int
-    ) {
-        if (gen != generation) return
-        if (index >= chunks.size) {
-            if (playedAny) main.post { onDone() } else main.post { onFallback() }
-            return
-        }
-
-        val m = MediaPlayer()
-        player = m
-        try {
-            m.setAudioAttributes(speechAttrs())
-            m.setDataSource(translateUrl(chunks[index]))
-            m.setOnPreparedListener { mp ->
-                if (gen != generation) {
-                    try {
-                        mp.release()
-                    } catch (_: Throwable) {
-                    }
-                } else {
-                    main.post { onSpeaking(true) }
-                    mp.start()
-                }
-            }
-            m.setOnCompletionListener { mp ->
-                safeRelease(mp, null)
-                if (gen == generation) {
-                    main.post { onSpeaking(false) }
-                    playChunks(chunks, index + 1, true, onSpeaking, onDone, onFallback, gen)
-                }
-            }
-            m.setOnErrorListener { mp, _, _ ->
-                safeRelease(mp, null)
-                if (gen == generation) {
-                    if (!playedAny) {
-                        // Ni un trozo sonó: caemos a la voz del sistema
-                        main.post { onFallback() }
-                    } else {
-                        main.post {
-                            onSpeaking(false)
-                            onDone()
-                        }
-                    }
-                }
-                true
-            }
-            m.prepareAsync()
-        } catch (t: Throwable) {
-            Log.w(TAG, "No se pudo abrir la voz en la nube: $t")
-            safeRelease(m, null)
-            if (gen == generation) {
-                if (!playedAny) main.post { onFallback() } else main.post { onDone() }
-            }
-        }
-    }
-
     // ----------------------------------------------------------- Gemini TTS
 
-    private fun geminiTts(text: String, key: String): File? =
-        // Voz masculina y grave de Batman; si el modelo no la conoce, se
-        // reintenta con la anterior antes de caer al TTS de Google.
-        geminiTts(text, key, GEMINI_VOICE) ?: geminiTts(text, key, GEMINI_VOICE_FALLBACK)
-
-    private fun geminiTts(text: String, key: String, voice: String): File? = try {
+    private fun geminiTts(text: String, key: String): File? = try {
         val body = JSONObject().apply {
             put(
                 "contents",
@@ -245,7 +235,8 @@ class NaturalVoice(
                             "voiceConfig",
                             JSONObject().put(
                                 "prebuiltVoiceConfig",
-                                JSONObject().put("voiceName", voice)
+                                // Voz única y siempre la misma (grave, de Batman)
+                                JSONObject().put("voiceName", GEMINI_VOICE)
                             )
                         )
                     )
@@ -287,36 +278,6 @@ class NaturalVoice(
     }
 
     // ------------------------------------------------------------ utilidades
-
-    /** Parte el texto en trozos cortos (límite del TTS de Google: ~200 chars). */
-    private fun chunkText(text: String, max: Int = 170): List<String> {
-        val sentences = text.split(Regex("(?<=[.!?…])\\s+"))
-        val out = mutableListOf<String>()
-        var current = ""
-        for (raw in sentences) {
-            var piece = raw.trim()
-            while (piece.length > max) {
-                var cut = piece.lastIndexOf(' ', max)
-                if (cut < 40) cut = max
-                out.add(piece.substring(0, cut).trim())
-                piece = piece.substring(cut).trim()
-            }
-            if (piece.isEmpty()) continue
-            val candidate = if (current.isEmpty()) piece else "$current $piece"
-            if (candidate.length > max) {
-                if (current.isNotBlank()) out.add(current)
-                current = piece
-            } else {
-                current = candidate
-            }
-        }
-        if (current.isNotBlank()) out.add(current)
-        return out.filter { it.isNotBlank() }
-    }
-
-    private fun translateUrl(text: String): String =
-        "https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=es&q=" +
-            URLEncoder.encode(text, "UTF-8")
 
     private fun toWav(pcm: ByteArray, sampleRate: Int): ByteArray {
         val channels = 1
@@ -371,9 +332,8 @@ class NaturalVoice(
         const val TAG = "NaturalVoice"
         const val GEMINI_TTS_URL =
             "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent"
-        /** Voz masculina y grave (Batman); si falla, se usa la respaldaria. */
+        /** La única voz del asistente: masculina y grave (Batman). */
         const val GEMINI_VOICE = "Fenrir"
-        const val GEMINI_VOICE_FALLBACK = "Kore"
         const val JSON_TYPE = "application/json"
         val SAMPLE_RATE = Regex("sample_rate=(\\d+)")
     }

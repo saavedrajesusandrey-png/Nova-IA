@@ -155,6 +155,10 @@ fun SettingsRoute(activity: FragmentActivity) {
     var userName by remember { mutableStateOf(appPrefs.userName) }
     var confirmActions by remember { mutableStateOf(appPrefs.confirmActions) }
     var bargeIn by remember { mutableStateOf(appPrefs.bargeIn) }
+    var voiceLock by remember { mutableStateOf(appPrefs.voiceLock) }
+    // Se vuelve a medir en cada ciclo de vida: la huella puede cambiar desde
+    // el servicio (se registra sola al decir «Oye Batman»).
+    val voiceEnrolled = remember(tick) { appPrefs.voicePrint.isNotEmpty() }
     val voskStatus by VoskModel.status.collectAsState()
 
     fun startService() {
@@ -218,6 +222,17 @@ fun SettingsRoute(activity: FragmentActivity) {
             appPrefs.bargeIn = value
             bargeIn = value
         },
+        voiceLock = voiceLock,
+        onVoiceLockChange = { value ->
+            appPrefs.voiceLock = value
+            voiceLock = value
+        },
+        voiceEnrolled = voiceEnrolled,
+        onReenrollVoice = {
+            // Se borra la huella: la próxima orden vuelve a identificar la voz.
+            appPrefs.clearVoicePrint()
+            refresh()
+        },
         update = update,
         updateProgress = updateProgress,
         updateInstalling = updateInstalling,
@@ -247,6 +262,10 @@ private fun SettingsScreen(
     onConfirmActionsChange: (Boolean) -> Unit,
     bargeIn: Boolean,
     onBargeInChange: (Boolean) -> Unit,
+    voiceLock: Boolean,
+    onVoiceLockChange: (Boolean) -> Unit,
+    voiceEnrolled: Boolean,
+    onReenrollVoice: () -> Unit,
     update: UpdateChecker.Available?,
     updateProgress: Int,
     updateInstalling: Boolean,
@@ -453,7 +472,9 @@ private fun SettingsScreen(
                             fontWeight = FontWeight.Medium
                         )
                         Text(
-                            text = "Gemini si hay clave → Google (gratis) → voz del sistema",
+                            text = "Siempre la misma voz de Batman (Gemini Fenrir); sin " +
+                                "internet se usa la voz del sistema. Nunca cambia a mitad " +
+                                "de conversación.",
                             color = BatmanColors.TextSecondary,
                             fontSize = 11.5.sp,
                             lineHeight = 15.sp
@@ -466,6 +487,73 @@ private fun SettingsScreen(
                             checkedTrackColor = BatmanColors.Accent,
                             checkedThumbColor = Color(0xFF141414)
                         )
+                    )
+                }
+
+                HorizontalDivider(
+                    color = BatmanColors.Border,
+                    modifier = Modifier.padding(vertical = 10.dp)
+                )
+
+                // ------------------------------------ identificación de voz
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "Solo mi voz (identificación)",
+                            color = BatmanColors.TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = if (voiceEnrolled) {
+                                "Tu voz ya está identificada: «Oye Batman» solo te responde " +
+                                    "a vos. Si habla otra persona, el asistente no se activa " +
+                                    "(ni vibra ni dice nada)."
+                            } else {
+                                "Todavía no hay voz identificada: la primera persona que " +
+                                    "diga «Oye Batman» queda registrada como dueña."
+                            },
+                            color = BatmanColors.TextSecondary,
+                            fontSize = 11.5.sp,
+                            lineHeight = 15.sp
+                        )
+                    }
+                    Switch(
+                        checked = voiceLock,
+                        onCheckedChange = onVoiceLockChange,
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = BatmanColors.Accent,
+                            checkedThumbColor = Color(0xFF141414)
+                        )
+                    )
+                }
+
+                if (voiceEnrolled) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = onReenrollVoice,
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            BatmanColors.AccentDim
+                        ),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = BatmanColors.Accent
+                        )
+                    ) {
+                        Text(
+                            text = "Volver a registrar mi voz",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp
+                        )
+                    }
+                    Text(
+                        text = "Se borra la huella y la próxima orden vuelve a identificar " +
+                            "quién habla (ideal si la registró otra persona).",
+                        color = BatmanColors.TextSecondary,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        modifier = Modifier.padding(top = 6.dp)
                     )
                 }
 

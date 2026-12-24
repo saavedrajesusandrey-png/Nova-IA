@@ -21,7 +21,7 @@ import java.util.Locale
  * la app no cambia.
  */
 class VoiceEngine(
-    context: Context,
+    private val context: Context,
     brainKey: () -> String = { "" }
 ) {
 
@@ -177,13 +177,51 @@ class VoiceEngine(
             pendingDone = onDone
             return
         }
+        requestSystemFocus()
         val id = "utt-${System.nanoTime()}"
-        if (onDone != null) doneCallbacks[id] = onDone
+        val finish: () -> Unit = {
+            abandonSystemFocus()
+            onDone?.invoke()
+        }
+        if (onDone != null) doneCallbacks[id] = finish
         val result = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), id)
             ?: TextToSpeech.ERROR
         // Si el motor rechazó la frase, liberamos el callback para no encadenar nada
         if (result != TextToSpeech.SUCCESS) {
             doneCallbacks.remove(id)?.invoke()
+        }
+    }
+
+    // ------------------------------------------- enfoque de audio (TTS sistema)
+    private var sysFocus: android.media.AudioFocusRequest? = null
+
+    private fun requestSystemFocus() {
+        if (sysFocus != null) return
+        val req = android.media.AudioFocusRequest.Builder(
+            android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+        )
+            .setAudioAttributes(
+                android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            .build()
+        sysFocus = req
+        try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            am.requestAudioFocus(req)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun abandonSystemFocus() {
+        val req = sysFocus ?: return
+        sysFocus = null
+        try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            am.abandonAudioFocusRequest(req)
+        } catch (_: Throwable) {
         }
     }
 

@@ -1,6 +1,7 @@
 package com.jesus.batmanassistant.service
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -15,6 +16,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -86,6 +88,14 @@ class BatmanOverlayService : android.app.Service() {
 
         /** Estado observable por la pantalla de configuración. */
         val isActive = MutableStateFlow(false)
+
+        /**
+         * true mientras hay una conversación en curso (saludo → orden →
+         * respuesta). La ventana [com.jesus.batmanassistant.service.LockWakeActivity]
+         * la mira para mantener la pantalla encendida **solo** durante la
+         * charla y apagarse sola al volver al reposo.
+         */
+        val sessionActive = MutableStateFlow(false)
 
         /** La exención de batería se pide una sola vez por proceso. */
         private var batteryAsked = false
@@ -253,6 +263,7 @@ class BatmanOverlayService : android.app.Service() {
 
     override fun onDestroy() {
         isActive.value = false
+        sessionActive.value = false
         busy = false
         flowGen++          // invalida cualquier callback pendiente
         mainHandler.removeCallbacksAndMessages(null)
@@ -394,7 +405,8 @@ class BatmanOverlayService : android.app.Service() {
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
@@ -413,8 +425,11 @@ class BatmanOverlayService : android.app.Service() {
             // NOT_TOUCH_MODAL es obligatorio: sin él, esta ventana recibiría
             // (y secuestraría) TODOS los toques de la pantalla, incluso los
             // que caen fuera del círculo, y la app de abajo quedaría bloqueada.
+            // SHOW_WHEN_LOCKED deja el círculo visible y tocable sobre la
+            // pantalla de bloqueo («Oye Batman» con el celular bloqueado).
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
@@ -531,6 +546,7 @@ class BatmanOverlayService : android.app.Service() {
         speech.destroy()                     // libera el micrófono
         mainHandler.removeCallbacksAndMessages(null)
         busy = false
+        sessionActive.value = false          // la pantalla puede volver a ahorrar
         silentAttempts = 0
         followUpTurns = 0
         circle?.setLevel(0f)
@@ -555,6 +571,12 @@ class BatmanOverlayService : android.app.Service() {
         busy = true
         val gen = ++flowGen
         Log.i(TAG, "Activado por: $reason (flujo #$gen)")
+
+        // Celular apagado o bloqueado: se prende la pantalla para poder
+        // escuchar la orden (el reconocimiento no funciona con la pantalla
+        // en negro). La ventana es invisible y no toca nada más.
+        sessionActive.value = true
+        ensureAwake()
 
         wake.stop()          // libera el micrófono para el TTS/STT
         vibrateOnce()
@@ -581,8 +603,31 @@ class BatmanOverlayService : android.app.Service() {
         if (prefs.bargeIn) {
             mainHandler.postDelayed(
                 { if (gen == flowGen) startListeningAfterGreeting(gen) },
-                300
+                150
             )
+        }
+    }
+
+    /**
+     * Enciende la pantalla si está apagada (o saca la ventana invisible
+     * encima del bloqueo) para que el micrófono del sistema pueda escuchar
+     * la orden con el celular bloqueado.
+     */
+    private fun ensureAwake() {
+        try {
+            val power = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+            val locked = keyguard?.isKeyguardLocked == true
+            if (power?.isInteractive == true && !locked) return
+            startActivity(
+                Intent(this, LockWakeActivity::class.java).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION
+                )
+            )
+        } catch (t: Throwable) {
+            // Sin poder encender la pantalla se sigue igual: puede que el
+            // reconocimiento ande igualmente en este teléfono.
+            Log.i(TAG, "No pude encender la pantalla: $t")
         }
     }
 
@@ -601,7 +646,7 @@ class BatmanOverlayService : android.app.Service() {
                         // atiende y se sigue escuchando.
                         mainHandler.postDelayed(
                             { if (gen == flowGen) startListeningAfterGreeting(gen) },
-                            300
+                            150
                         )
                     } else {
                         handleCommand(text, gen)
@@ -642,7 +687,7 @@ class BatmanOverlayService : android.app.Service() {
             return
         }
         vibrateOnce()   // pitido háptico corto: «sigo escuchando»
-        mainHandler.postDelayed({ if (gen == flowGen) startListeningAfterGreeting(gen) }, 350)
+        mainHandler.postDelayed({ if (gen == flowGen) startListeningAfterGreeting(gen) }, 200)
     }
 
     private fun handleCommand(text: String, gen: Int) {
@@ -696,7 +741,7 @@ class BatmanOverlayService : android.app.Service() {
                 if (prefs.bargeIn && !result.stopService) {
                     mainHandler.postDelayed(
                         { if (gen == flowGen) startListeningAfterGreeting(gen) },
-                        400
+                        250
                     )
                 }
             } catch (t: Throwable) {
@@ -729,8 +774,9 @@ class BatmanOverlayService : android.app.Service() {
 
     /**
      * ¿Lo reconocido es el eco del altavoz con lo que el asistente acaba de
-     * decir (saludo o respuesta)? Si la mayoría de las palabras escuchadas
-     * aparecen en el mensaje en curso, era el propio asistente.
+     * decir (saludo o respuesta)? Solo se descarta si **todas** las palabras
+     * escuchadas están en el mensaje en curso: así, si mezclás tu orden con
+     * el saludo («buenas noches, ¿qué hora es?»), tu voz sí se atiende.
      */
     private fun isEchoOfAssistant(text: String): Boolean {
         val spoken = speakingText ?: return false
@@ -738,6 +784,9 @@ class BatmanOverlayService : android.app.Service() {
         if (heard.isEmpty()) return false
         val said = echoTokens(spoken).toSet()
         if (said.isEmpty()) return false
+        // Si aparece una palabra que el asistente NO dijo, es el usuario.
+        val novel = heard.count { it !in said }
+        if (novel > 0) return false
         val hits = heard.count { it in said }
         return hits >= maxOf(1, (heard.size * 0.6).toInt())
     }
@@ -791,6 +840,7 @@ class BatmanOverlayService : android.app.Service() {
     private fun resumeListening(gen: Int) {
         if (gen != flowGen) return
         busy = false
+        sessionActive.value = false   // fin de la charla: la pantalla se libera
         listeningGen = -1
         processingCommand = false
         speakingText = null
