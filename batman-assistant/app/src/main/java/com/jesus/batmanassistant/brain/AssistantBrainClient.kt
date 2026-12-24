@@ -79,10 +79,17 @@ class AssistantBrainClient(
 
         try {
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@withContext when (response.code) {
-                    400, 403, 404 -> "La clave de búsqueda no es válida."
-                    429 -> "El servicio está saturado. Probemos en unos minutos."
-                    else -> "No pude consultar la información ahora."
+                if (!response.isSuccessful) {
+                    // 400/403/404 suele ser la clave o el modelo: antes de
+                    // rendirse se intenta la respuesta gratis de DuckDuckGo.
+                    if (response.code in intArrayOf(400, 403, 404)) {
+                        ddgAnswer(question)?.let { return@withContext it }
+                    }
+                    return@withContext when (response.code) {
+                        400, 403, 404 -> KEY_ERROR
+                        429 -> "El servicio está saturado. Probemos en unos minutos."
+                        else -> "No pude consultar la información ahora."
+                    }
                 }
 
                 val payload = response.body?.string().orEmpty()
@@ -159,7 +166,9 @@ class AssistantBrainClient(
 
     private companion object {
         const val NO_KEY =
-            "Falta la clave de búsqueda. Pegala en la app o en local.properties."
+            "Falta la clave de búsqueda. Agregala en la app para activar las consultas."
+        const val KEY_ERROR =
+            "No pude consultar con esa clave. Revisala en la app."
 
         val SYSTEM_PROMPT = """
             Eres "Batman Assistant", el asistente personal de quien te habla.

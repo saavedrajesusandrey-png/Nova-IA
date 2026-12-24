@@ -56,6 +56,10 @@ class SpeechWakeWordEngine(
     private var currentLanguage = language
     private var languageFallbackDone = false
 
+    /** Reinicios en cola: un solo Handler, cancelado al parar. */
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var pendingRestart: Runnable? = null
+
     override fun start(onWake: () -> Unit) {
         if (isRunning) return
         isRunning = true
@@ -64,6 +68,7 @@ class SpeechWakeWordEngine(
 
     override fun stop() {
         isRunning = false
+        cancelRestart()
         release()
     }
 
@@ -147,8 +152,18 @@ class SpeechWakeWordEngine(
 
     private fun restart(onWake: () -> Unit, delayMs: Long) {
         if (!isRunning) return
-        android.os.Handler(android.os.Looper.getMainLooper())
-            .postDelayed({ listenOnce(onWake) }, delayMs)
+        cancelRestart()
+        val task = Runnable {
+            pendingRestart = null
+            listenOnce(onWake)
+        }
+        pendingRestart = task
+        handler.postDelayed(task, delayMs)
+    }
+
+    private fun cancelRestart() {
+        pendingRestart?.let { handler.removeCallbacks(it) }
+        pendingRestart = null
     }
 
     private fun release() {

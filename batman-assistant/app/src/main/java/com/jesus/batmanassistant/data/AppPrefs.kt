@@ -107,6 +107,17 @@ class AppPrefs(context: Context) {
         prefs.edit().remove(KEY_VOICE_PRINT).apply()
     }
 
+    /**
+     * `updated_at` de la actualización que el usuario descartó («Después»):
+     * así la tarjeta **no vuelve a aparecer** por la misma versión, pero sí
+     * aparece en cuanto se publique una más nueva.
+     */
+    var updateDismissedTag: String
+        get() = prefs.getString(KEY_UPDATE_DISMISSED, "") ?: ""
+        set(value) {
+            prefs.edit().putString(KEY_UPDATE_DISMISSED, value).apply()
+        }
+
     private companion object {
         const val KEY_HUMAN_VOICE = "human_voice"
         const val KEY_STEALTH_CIRCLE = "stealth_circle"
@@ -117,5 +128,6 @@ class AppPrefs(context: Context) {
         const val KEY_BARGE_IN = "barge_in"
         const val KEY_VOICE_LOCK = "voice_lock"
         const val KEY_VOICE_PRINT = "voice_print"
+        const val KEY_UPDATE_DISMISSED = "update_dismissed_tag"
     }
 }

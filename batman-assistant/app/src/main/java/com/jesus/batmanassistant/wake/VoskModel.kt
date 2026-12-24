@@ -57,6 +57,9 @@ object VoskModel {
             } catch (t: Throwable) {
                 Log.e(TAG, "No se pudo preparar el modelo", t)
                 status.value = Status.ERROR
+                // Se permite reintentar en el próximo llamado (si la red
+                // falló ahora, la siguiente activación vuelve a intentarlo).
+                started = false
             }
         }.start()
     }
@@ -85,7 +88,9 @@ object VoskModel {
             while (entry != null) {
                 val parts = entry.name.split('/')
                 val relative = if (parts.size > 1) parts.drop(1).joinToString("/") else ""
-                if (relative.isNotEmpty()) {
+                // Extracción segura: nunca se escribe fuera de la carpeta
+                // destino aunque el zip trajera rutas raras («..»).
+                if (relative.isNotEmpty() && !relative.contains("..")) {
                     val out = File(staging, relative)
                     if (entry.isDirectory) {
                         out.mkdirs()

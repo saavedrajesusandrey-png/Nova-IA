@@ -90,10 +90,21 @@ object UpdateState {
         }
     }
 
-    /** Limpia el aviso (por ejemplo, si el usuario lo descarta). */
-    fun dismiss() {
+    /**
+     * Limpia el aviso («Después»): se guarda qué versión se descartó para
+     * no volver a mostrarla, y se borra el APK ya bajado.
+     */
+    fun dismiss(context: android.content.Context? = null) {
+        val tag = _available.value?.updatedAt
         _available.value = null
         _error.value = null
+        downloaded?.delete()
         downloaded = null
+        if (context != null && tag != null) {
+            try {
+                com.jesus.batmanassistant.data.AppPrefs(context).updateDismissedTag = tag
+            } catch (_: Throwable) {
+            }
+        }
     }
 }

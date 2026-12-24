@@ -101,9 +101,23 @@ class BatCircleView @JvmOverloads constructor(
     // ------------------------------------------------------------ animación
     private var lastFrameNanos = 0L
 
+    /**
+     * true mientras el bucle de cuadros está encendido. Con el círculo
+     * oculto (modo discreto + reposo) el bucle se corta para no gastar
+     * batería dibujando algo que nadie ve, y se reanuda solo en [onDraw]
+     * en cuanto vuelve a verse.
+     */
+    private var animating = false
+
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
-            if (!isAttachedToWindow) return
+            if (!isAttachedToWindow || visibility != VISIBLE) {
+                // Oculto o desprendido: se corta el bucle (sin cuadros que
+                // nadie va a ver) y se limpia el reloj para reanudar suave.
+                animating = false
+                lastFrameNanos = 0L
+                return
+            }
 
             // Delta real entre cuadros: en pantallas de 90/120 Hz la animación
             // debe ir al mismo ritmo que en 60 Hz (si no, se duplica de velocidad).
@@ -124,18 +138,20 @@ class BatCircleView @JvmOverloads constructor(
             if (mode == CircleMode.LISTENING) levelTarget *= Math.pow(0.94, (dt * 60.0)).toFloat()
             phase += dt
 
-            // Con el círculo oculto (modo discreto) no hay nada que redibujar.
-            if (visibility == VISIBLE) invalidate()
+            invalidate()
+            animating = true
             Choreographer.getInstance().postFrameCallback(this)
         }
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        animating = true
         Choreographer.getInstance().postFrameCallback(frameCallback)
     }
 
     override fun onDetachedFromWindow() {
+        animating = false
         Choreographer.getInstance().removeFrameCallback(frameCallback)
         super.onDetachedFromWindow()
     }
@@ -151,6 +167,14 @@ class BatCircleView @JvmOverloads constructor(
 
     // ------------------------------------------------------------ dibujo
     override fun onDraw(canvas: Canvas) {
+        // Se pinta → el círculo está a la vista: si el bucle de animación
+        // quedó cortado (estaba oculto), se reanuda acá, sin tocar nada más.
+        if (!animating && isAttachedToWindow) {
+            animating = true
+            lastFrameNanos = 0L
+            Choreographer.getInstance().postFrameCallback(frameCallback)
+        }
+
         val cx = width / 2f
         val cy = wavePad + circleSize / 2f
         val radius = circleSize / 2f - dp(4f)

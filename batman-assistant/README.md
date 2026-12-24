@@ -9,6 +9,34 @@ saludo en voz alta, escucha, acción real o búsqueda en vivo.
 
 ---
 
+## ✨ Novedades (v1.8)
+
+- 🗣️ **Nunca más quedás sin respuesta**: con las acciones en silencio
+  (por defecto) ahora **se contestan igual las preguntas y los errores** —
+  «¿A qué hora pongo la alarma?», «Esa hora no existe», «Este teléfono no
+  tiene linterna» se hablan en voz alta (antes solo vibraban).
+- 🎯 **Llamadas más seguras**: «llama a Juana» solo marca si hay un
+  contacto que **coincida de verdad** (exacto o por palabra del nombre, sin
+  tildes): nunca más el primer contacto parecido del listado.
+- ❓ **«¿Qué es…?» se contesta**: las preguntas van al cerebro en vez de
+  abrir la app de Google a mitad de la frase.
+- 🧠 **Más fluido**: contactos, estado de GPU y consulta de apps se
+  resuelven en un hilo aparte (el círculo ya no tirea) y la animación se
+  **apaga sola** cuando el círculo está oculto (menos batería).
+- 🔊 **Audio siempre limpio**: al cortar una frase se libera el enfoque de
+  audio (la música no queda bajada de más) y los .wav del TTS ya no se
+  acumulan en la caché.
+- 🔄 **Actualizaciones a la medida**: si tocás «Después», la misma versión
+  no vuelve a aparecer (sí la próxima), los APK viejos se borran solos y
+  el desbloqueo con huella **no se pierde al girar la pantalla**.
+- 🧹 **Pulido general**: «Probar» ya no deja el servicio encendido para
+  siempre, la descarga del modelo de escucha reintenta si falla, y el
+  círculo no deja ventanas huérfanas si algo falla al abrirlo.
+
+> **v1.7:** una sola voz (Fenrir), órdenes al instante (0,15 s), pantalla
+> bloqueada con «Oye Batman», identificación de tu voz (solo tu voz te
+> despierta) y permiso para abrir todas las apps.
+
 ## ✨ Novedades (v1.7)
 
 - 🦇 **Una sola voz, la de Batman**: siempre la misma (la grave *Fenrir* de
@@ -245,7 +273,7 @@ círculo sin activar la escucha).
    *«Aquí estoy. ¿En qué puedo colaborar?»*.
 3. El micrófono se abre **en cuanto empezás a hablar**: si decís la orden
    seguida de «Oye Batman» no esperás el saludo (se corta solo); si no
-   hablás, se abre igual a los 0,3 s (o al terminar el saludo).
+   hablás, se abre igual a los 0,15 s (o al terminar el saludo).
 4. Decí la orden → se ejecuta (las acciones se cumplen **en silencio**, con
    una vibración) o se responde en voz alta (2-3 oraciones) con la
    **voz humana** de la nube. Si querés oír también las acciones, activá
@@ -292,18 +320,21 @@ app/src/main/java/com/jesus/batmanassistant/
 ├── ui/SettingsScreen.kt            ← UI Compose (tema oscuro #070709 / #121217 / #F5C518)
 ├── ui/theme/Theme.kt               ← MaterialTheme oscuro
 ├── service/BatmanOverlayService.kt ← ForegroundService (microphone|specialUse) + flujo TTS→STT→Router→TTS
+├── service/LockWakeActivity.kt      ← ventana 1×1 que prende la pantalla con el celular bloqueado
 ├── overlay/BatCircleView.kt        ← círculo con WindowManager (TYPE_APPLICATION_OVERLAY), onda radial reactiva
 ├── wake/WakeWordEngine.kt          ← interfaz limpia + fallback «Oye Batman» con SpeechRecognizer
-├── wake/VoskWakeWordEngine.kt      ← escucha offline con Vosk (pantalla apagada, sin datos)
+├── wake/VoskWakeWordEngine.kt      ← escucha offline con Vosk + audio crudo para la huella de voz
 ├── wake/VoskModel.kt               ← descarga/carga del modelo español (39 MB, una vez)
 ├── voice/VoiceEngine.kt            ← orquesta voz humana + TTS del sistema, onDone fiable
-├── voice/NaturalVoice.kt           ← Gemini TTS → Google Translate TTS → respaldo
+├── voice/NaturalVoice.kt           ← Gemini TTS (voz única Fenrir) → voz del sistema
+├── voice/VoicePrint.kt             ← huella de voz 100 % local (FFT + bandas mel, 26 valores)
+├── voice/VoiceGate.kt              ← «solo mi voz»: registra al dueño y descarta a los demás
 ├── voice/Greetings.kt              ← saludos variados por hora del día
-├── voice/SpeechEngine.kt           ← STT es-CO con fallback es-ES + nivel de voz (RMS)
+├── voice/SpeechEngine.kt           ← STT es-CO → es-419 → es-ES + nivel de voz (RMS)
 ├── brain/CommandRouter.kt          ← intents locales: apps, alarmas, llamadas, música, linterna…
 ├── brain/AssistantBrainClient.kt   ← OkHttp + Gemini con Google Search Grounding (2-3 oraciones)
 ├── data/SecureStore.kt             ← API key cifrada (EncryptedSharedPreferences) → BuildConfig
-├── data/AppPrefs.kt                ← preferencias (voz humana on/off)
+├── data/AppPrefs.kt                ← preferencias (voz humana, «solo mi voz», huella, círculo…)
 ├── data/CommandLog.kt              ← historial local de órdenes
 ├── biometrics/BiometricGate.kt     ← BiometricPrompt (huella/rostro o PIN del sistema)
 └── perms/PermissionChecker.kt      ← checklist de permisos
@@ -315,7 +346,7 @@ app/src/main/java/com/jesus/batmanassistant/
 palabra clave / botón (Vosk offline, pantalla apagada)
    → wake.stop()                (libera el micrófono)
    → TTS: saludo variado (Greetings.next(), por hora del día)
-   → STT: se abre a los 0,3 s o en cuanto el usuario habla
+   → STT: se abre a los 0,15 s o en cuanto el usuario habla
           (si lo escuchado es el eco del propio altavoz, se descarta
            y se sigue escuchando — nunca se atiende el eco)
    → CommandRouter (local o Gemini+Search)
@@ -359,4 +390,5 @@ asistente → Gemini + búsqueda.
 
 Kotlin · minSdk 26 · targetSdk 35 · Jetpack Compose (Material 3) ·
 BiometricPrompt · OkHttp · security-crypto · Coroutines · **Vosk (escucha offline)** ·
-TTS en la nube (Gemini / Google Translate) con respaldo local · sin librerías pesadas.
+TTS en la nube (**Gemini, voz única *Fenrir***) con respaldo en la voz local del
+teléfono · huella de voz 100 % en el dispositivo · sin librerías pesadas.

@@ -157,6 +157,9 @@ class VoiceEngine(
         } catch (_: Throwable) {
         }
         doneCallbacks.clear()
+        // El enfoque de audio se pidió para esta frase: sin esto quedaría
+        // retenido (música bajada) hasta que un TTS termine solo.
+        abandonSystemFocus()
         onSpeakingChanged?.invoke(false)
 
         // Se dispara el encadenamiento pendiente para que el flujo continúe.
@@ -236,13 +239,16 @@ class VoiceEngine(
         try {
             val spanish = engine.voices?.filter { it.locale.language == "es" }.orEmpty()
             if (spanish.isEmpty()) return
-            val male = spanish.firstOrNull {
-                it.name.contains("male", ignoreCase = true) && !it.isNetworkConnectionRequired
-            } ?: spanish.firstOrNull { it.name.contains("male", ignoreCase = true) }
-                ?: spanish.firstOrNull {
-                    !it.name.contains("female", ignoreCase = true) && !it.isNetworkConnectionRequired
-                }
-                ?: return
+            // 1) varón sin datos (siempre disponibles) 2) cualquier varón
+            // 3) cualquier voz que no sea femenina 4) se queda con la actual.
+            val offline = spanish.filter { !it.isNetworkConnectionRequired }
+            val male = offline.firstOrNull {
+                it.name.contains("male", ignoreCase = true)
+            } ?: spanish.firstOrNull {
+                it.name.contains("male", ignoreCase = true)
+            } ?: offline.firstOrNull {
+                !it.name.contains("female", ignoreCase = true)
+            } ?: return
             engine.voice = male
         } catch (_: Throwable) {
             // Algunos motores no exponen voces: sin problema, sigue el pitch.
@@ -256,6 +262,7 @@ class VoiceEngine(
         pendingDone = null
         doneCallbacks.clear()
         natural.release()
+        abandonSystemFocus()
         try {
             tts?.stop()
             tts?.shutdown()

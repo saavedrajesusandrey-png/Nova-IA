@@ -22,13 +22,14 @@ import java.util.Locale
  * Enruta la orden hablada. Orden de decisión (de más específica a más general):
  *
  *  1. Cortesía / hora / fecha            → respuesta local inmediata
- *  2. Linterna                           → CameraManager.setTorchMode
- *  3. Alarma y temporizador              → intents de reloj del sistema
+ *  2. Charla y envío de mensajes         → personas / WhatsApp
+ *  3. Linterna, alarma y temporizador    → CameraManager / intents de reloj
  *  4. Llamadas y WhatsApp                → ACTION_DIAL / wa.me
- *  5. Estado del equipo (GPU/temp/RAM)   → EGL + BatteryManager + ActivityManager
- *  6. Abrir apps por nombre (con verbo)  → PackageManager
- *  7. Música y volumen                   → AudioManager / media keys
- *  8. Abrir apps por nombre (suelto)     → PackageManager
+ *  5. Google («busca…»)                  → la app de Google; las **preguntas**
+ *     («¿qué es…?») siguen de largo y se contestan con el cerebro
+ *  6. Mensajes, hardware y dispositivo    → intents / AudioManager / sensor
+ *  7. Abrir apps (con verbo) y música     → PackageManager / media keys
+ *  8. Volumen y abrir apps (suelto)       → AudioManager / PackageManager
  *  9. Apagar el asistente                → detiene el servicio
  * 10. Todo lo demás                     → Gemini + Google Search (en vivo)
  *
@@ -357,7 +358,7 @@ class CommandRouter(
                 return Result("Necesito el número, señor. Dígalo completo.")
             }
             number = findContactNumber(name)
-                ?: return Result("No encuentro a $name en tus contactos, señor.")
+                ?: return Result("No encuentro a $name en tus contactos.")
             who = name
         }
 
@@ -368,10 +369,12 @@ class CommandRouter(
         val intent = Intent(if (direct) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.parse("tel:$number"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
+        // Sin «señor»: al dirigirse por el nombre, el contacto/llamado no
+        // debe sonar como si llevara también el nombre del usuario.
         return try {
             context.startActivity(intent)
-            if (direct) Result("Llamando a $who, señor.")
-            else Result("Abriendo el marcador para $who, señor.")
+            if (direct) Result("Llamando a $who.")
+            else Result("Abriendo el marcador para $who.")
         } catch (t: Throwable) {
             Result("No pude abrir el marcador, señor.")
         }
@@ -387,7 +390,7 @@ class CommandRouter(
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             return try {
                 context.startActivity(intent)
-                Result("Abriendo WhatsApp con $number, señor.")
+                Result("Abriendo WhatsApp con $number.")
             } catch (t: Throwable) {
                 Result("No pude abrir WhatsApp, señor.")
             }
@@ -413,15 +416,15 @@ class CommandRouter(
         if (name.length < 3) return null
 
         val number = findContactNumber(name)
-            ?: return Result("No encuentro a $name en tus contactos, señor.")
+            ?: return Result("No encuentro a $name en tus contactos.")
 
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$number"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return try {
             context.startActivity(intent)
-            Result("Abriendo WhatsApp con $name, señor.")
+            Result("Abriendo WhatsApp con $name.")
         } catch (t: Throwable) {
-            Result("No pude abrir WhatsApp con $name, señor.")
+            Result("No pude abrir WhatsApp con $name.")
         }
     }
 
@@ -444,19 +447,26 @@ class CommandRouter(
             context.contentResolver.query(uri, projection, selection, args, null)?.use { c ->
                 val nameCol = c.getColumnIndex(projection[0])
                 val numCol = c.getColumnIndex(projection[1])
+                val wanted = deaccent(name.lowercase(Locale("es")))
                 var best: String? = null
                 while (c.moveToNext()) {
-                    val display = c.getString(nameCol)?.lowercase(Locale("es")) ?: continue
-                    // Prefiere coincidencia exacta o que empiece por el nombre
-                    if (display == name.lowercase(Locale("es")) ||
-                        display.startsWith(name.lowercase(Locale("es")))
+                    val display = c.getString(nameCol) ?: continue
+                    // Se compara sin tildes: «María» encuentra «maria».
+                    val dn = deaccent(display.lowercase(Locale("es")))
+                    val num = c.getString(numCol)?.filter { it.isDigit() || it == '+' }
+                        ?: continue
+                    // Coincidencia exacta, que empiece el nombre completo
+                    // («Juan Pérez» → «Juan Pérez García») o que empiece una
+                    // palabra («llama a Juana» → «Juana Pérez»): así **nunca**
+                    // se toma el primer contacto del listado a medias.
+                    if (dn == wanted || dn.startsWith(wanted) ||
+                        dn.split(' ').any { it.startsWith(wanted) }
                     ) {
-                        best = c.getString(numCol)?.filter { it.isDigit() || it == '+' }
-                        break
+                        best = num
+                        if (dn == wanted) break
                     }
-                    if (best == null) best = c.getString(numCol)?.filter { it.isDigit() || it == '+' }
                 }
-                best?.filter { it.isDigit() || it == '+' }
+                best
             }
         } catch (t: Throwable) {
             null
@@ -465,10 +475,14 @@ class CommandRouter(
 
     // ------------------------------------------------------------ 5. Google
     private fun google(q: String): Result? {
-        val isSearch = listOf("busca", "buscar", "investiga", "que es", "quien es", "como se")
+        val isSearch = listOf("busca", "buscar", "investiga")
             .any { q.contains(it) }
         val isGoogle = q.contains("google")
         if (!isGoogle && !isSearch) return null
+
+        // Una pregunta («¿qué es el bitcoin?», «¿quién es…?») se **contesta**
+        // con el cerebro: no se abre la app de Google ni se pierde la consulta.
+        if (QUESTION_PREFIXES.any { q.startsWith(it) }) return null
 
         // Consulta: se quita el verbo y la palabra «google»
         val query = GOOGLE_STRIP_REGEX.replace(q, " ")
@@ -1014,6 +1028,18 @@ class CommandRouter(
                 "enciende|apaga|mensaje|chat|llama|marca|musica|cancion|"+ 
                 "brillo|volumen|bateria|wifi|bluetooth|alarma|temporizador|"+ 
                 "temperatura|ram|cpu|gpu|apagar|silencio|vibracion|sonido"
+        )
+
+        /**
+         * Arranques que convierten la frase en **pregunta**: se contestan con
+         * el cerebro en vez de abrir una app («¿qué es el bitcoin?» no debe
+         * lanzar Google).
+         */
+        val QUESTION_PREFIXES = listOf(
+            "que ", "quien ", "quienes ", "como ", "cuando ", "donde ",
+            "cual ", "cuales ", "cuanto ", "cuanta ", "cuantos ", "cuantas ",
+            "por que ", "para que ", "sabes ", "conoces ", "puedes ",
+            "podés ", "me decis ", "me dices "
         )
 
         /** Verbos que inician el envío de un mensaje. */

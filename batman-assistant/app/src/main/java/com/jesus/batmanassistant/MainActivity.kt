@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,13 +59,16 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Aviso de actualización: si se llegó desde la notificación (o al
-        // abrir la app) se consulta la release y se muestra el aviso.
-        UpdateState.check(this)
+        // Aviso de actualización: si se llegó desde la notificación se
+        // consulta YA (force); si no, una vez cada 20 h en segundo plano.
+        val fromNotification = intent?.getBooleanExtra(EXTRA_UPDATE, false) == true
+        UpdateState.check(this, force = fromNotification)
 
         setContent {
             BatmanTheme {
-                var unlocked by remember { mutableStateOf(false) }
+                // rememberSaveable: al girar la pantalla no vuelve a pedir
+                // huella/PIN (el desbloqueo sobrevive a la recreación).
+                var unlocked by rememberSaveable { mutableStateOf(false) }
                 var lockMessage by remember { mutableStateOf("") }
                 var attempt by remember { mutableIntStateOf(0) }
                 val gate = remember(this) { BiometricGate(this) }

@@ -53,6 +53,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /**
@@ -244,7 +245,8 @@ class BatmanOverlayService : android.app.Service() {
                 return START_STICKY
             }
             ACTION_TEST -> {
-                prefs.serviceEnabled = true
+                // Solo prueba visual + activación: NO enciende el servicio
+                // para siempre (eso lo hace el switch «Activar servicio»).
                 startAsForeground()
                 showCircle()
                 activate("prueba manual")
@@ -442,12 +444,28 @@ class BatmanOverlayService : android.app.Service() {
 
         try {
             windowManager.addView(visual, visualParams)
+            circle = visual           // se registra ya: si falla la 2ª ventana
             windowManager.addView(touch, touchParams)
-            circle = visual
             touchWindow = touch
             updateCircleVisibility()
         } catch (t: Throwable) {
             Log.e(TAG, "No se pudo agregar el círculo", t)
+            // Se quita lo que sí se llegó a agregar (evita ventana huérfana)
+            // y se reintenta todo en el próximo arranque.
+            circle?.let { v ->
+                try {
+                    windowManager.removeView(v)
+                } catch (_: Throwable) {
+                }
+            }
+            circle = null
+            touchWindow?.let { v ->
+                try {
+                    windowManager.removeView(v)
+                } catch (_: Throwable) {
+                }
+            }
+            touchWindow = null
             stopSelf()
         }
     }
@@ -700,7 +718,9 @@ class BatmanOverlayService : android.app.Service() {
         scope.launch {
             try {
                 if (gen != flowGen) return@launch
-                val result = router.route(text)          // locales + Gemini/búsqueda
+                // Contactos, GPU (EGL) y apps se consultan en IO: en el hilo
+                // principal tironearían la animación del círculo.
+                val result = withContext(Dispatchers.IO) { router.route(text) }
                 if (gen != flowGen) return@launch
                 CommandLog.add(this@BatmanOverlayService, text, result.spoken)
 
@@ -781,7 +801,9 @@ class BatmanOverlayService : android.app.Service() {
     private fun isEchoOfAssistant(text: String): Boolean {
         val spoken = speakingText ?: return false
         val heard = echoTokens(text)
-        if (heard.isEmpty()) return false
+        // Una o dos palabras no son eco confiable: puede ser el usuario que
+        // responde algo corto («buenas noches») al saludo. Se atiende igual.
+        if (heard.size < 3) return false
         val said = echoTokens(spoken).toSet()
         if (said.isEmpty()) return false
         // Si aparece una palabra que el asistente NO dijo, es el usuario.
@@ -802,7 +824,7 @@ class BatmanOverlayService : android.app.Service() {
             .split(Regex("\\s+"))
             .filter { it.length > 2 }
 
-    /** Deja de contar como eco el texto [text] pasados4 segundos. */
+    /** Deja de contar como eco el texto [text] pasados 4 segundos. */
     private fun forgetSpeakingTextLater(text: String) {
         mainHandler.postDelayed({
             if (speakingText == text) speakingText = null
@@ -810,16 +832,23 @@ class BatmanOverlayService : android.app.Service() {
     }
 
     /**
-     * ¿Es un mensaje de error? Aunque las acciones se ejecuten en silencio,
-     * un error (contacto inexistente, permiso faltante…) siempre se dice.
+     * ¿Es un mensaje que **hay que decir** aunque las acciones estén en
+     * silencio? Incluye preguntas («¿A qué hora pongo la alarma?»),
+     * negaciones de datos («Esa hora no existe») y los errores típicos.
      */
     private fun isSpokenError(text: String): Boolean {
         val t = text.trim().lowercase(java.util.Locale("es"))
+        // Toda pregunta se contesta en voz alta (el usuario espera respuesta).
+        if ('?' in t || t.startsWith("¿")) return true
         return t.startsWith("no ") || t.startsWith("falta") ||
             t.startsWith("necesito") || t.startsWith("no pude") ||
             t.startsWith("no encuentro") || t.startsWith("no lo escuch") ||
             t.startsWith("el reconocedor") || t.startsWith("no tengo") ||
-            t.startsWith("esta no")
+            t.startsWith("esta ") || t.startsWith("este ") ||
+            t.startsWith("ese ") || t.startsWith("esa ") ||
+            t.startsWith("no entend") || t.startsWith("no se") ||
+            t.startsWith("no hay") || t.startsWith("no está") ||
+            t.startsWith("no esta") || t.startsWith("no pude")
     }
 
     /**
@@ -839,13 +868,16 @@ class BatmanOverlayService : android.app.Service() {
 
     private fun resumeListening(gen: Int) {
         if (gen != flowGen) return
+        speech.destroy()               // libera el micrófono del reconocedor
         busy = false
         sessionActive.value = false   // fin de la charla: la pantalla se libera
         listeningGen = -1
         processingCommand = false
         speakingText = null
         setMode(CircleMode.IDLE)
-        startWakeWord()
+        // Respiro corto: si Vosk intenta abrir el micrófono mientras el
+        // reconocedor todavía lo tiene, sumaría 3 fallos y caería al plan B.
+        mainHandler.postDelayed({ if (!busy) startWakeWord() }, 300)
     }
 
     // ------------------------------------------------------------- extras

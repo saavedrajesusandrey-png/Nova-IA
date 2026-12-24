@@ -47,6 +47,9 @@ class NaturalVoice(
 
     private var player: MediaPlayer? = null
 
+    /** .wav en reproducción: se borra al cortar o terminar (caché limpia). */
+    private var currentFile: File? = null
+
     /** Cada reproducción nueva invalida a la anterior (semántica QUEUE_FLUSH). */
     private var generation = 0
 
@@ -130,9 +133,14 @@ class NaturalVoice(
                     }
                     wav = geminiTts(text, key)
                 }
-                if (wav != null && gen == generation) {
-                    playFile(wav, onSpeaking, done, gen)
-                    return@Thread
+                if (wav != null) {
+                    if (gen == generation) {
+                        playFile(wav, onSpeaking, done, gen)
+                        return@Thread
+                    }
+                    // Frase cancelada mientras se descargaba: se borra el
+                    // .wav para no llenar la caché de audio huérfano.
+                    wav.delete()
                 }
             }
             if (gen != generation) return@Thread
@@ -159,6 +167,9 @@ class NaturalVoice(
             } catch (_: Throwable) {
             }
         }
+        // El .wav de la frase cortada no se vuelve a usar: se borra ya.
+        currentFile?.delete()
+        currentFile = null
     }
 
     // ------------------------------------------------------------ reproducción
@@ -171,15 +182,14 @@ class NaturalVoice(
     ) {
         val m = MediaPlayer()
         player = m
+        currentFile = file
         try {
             m.setAudioAttributes(speechAttrs())
             m.setDataSource(file.absolutePath)
             m.setOnPreparedListener { mp ->
                 if (gen != generation) {
-                    try {
-                        mp.release()
-                    } catch (_: Throwable) {
-                    }
+                    // Frase vieja: se suelta el reproductor Y se borra el .wav
+                    safeRelease(mp, file)
                 } else {
                     main.post { onSpeaking(true) }
                     mp.start()
@@ -324,7 +334,10 @@ class NaturalVoice(
             mp.release()
         } catch (_: Throwable) {
         }
-        if (file != null) file.delete()
+        if (file != null) {
+            file.delete()
+            if (currentFile === file) currentFile = null
+        }
         if (player === mp) player = null
     }
 

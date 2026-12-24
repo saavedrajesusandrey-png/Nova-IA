@@ -73,6 +73,19 @@ class VoskWakeWordEngine(
 
     private fun startCapture(model: Model) {
         Thread({
+            // Espera breve a que el hilo anterior suelte el micrófono: si se
+            // pide una activación justo al cerrar otra, no quedan dos
+            // AudioRecord peleando por el mismo hardware.
+            var waited = 0
+            while (recorder != null && waited < 1_000L) {
+                try {
+                    Thread.sleep(50)
+                } catch (_: InterruptedException) {
+                    break
+                }
+                waited += 50
+            }
+
             var accepted = false
             try {
                 accepted = captureLoop(model)

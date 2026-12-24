@@ -22,6 +22,10 @@ class SpeechEngine(private val context: Context) {
     private var langIndex = 0
     private var retries = 0
 
+    /** Reintentos en cola: un solo Handler y se cancelan con `destroy()`. */
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var pendingRetry: Runnable? = null
+
     /**
      * Empieza a escuchar una orden.
      *
@@ -97,10 +101,9 @@ class SpeechEngine(private val context: Context) {
                         error == SpeechRecognizer.ERROR_CLIENT
                 if (transient && retries < 3 && recognizer === r) {
                     retries++
-                    android.os.Handler(android.os.Looper.getMainLooper())
-                        .postDelayed({
-                            if (recognizer === r) startListening(onResult, onError, onRms, onSilent)
-                        }, 250)
+                    scheduleRetry(250) {
+                        if (recognizer === r) startListening(onResult, onError, onRms, onSilent)
+                    }
                     return
                 }
 
@@ -120,10 +123,9 @@ class SpeechEngine(private val context: Context) {
                     error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
                 ) {
                     retries++
-                    android.os.Handler(android.os.Looper.getMainLooper())
-                        .postDelayed({
-                            if (recognizer === r) startListening(onResult, onError, onRms, onSilent)
-                        }, 400)
+                    scheduleRetry(400) {
+                        if (recognizer === r) startListening(onResult, onError, onRms, onSilent)
+                    }
                     return
                 }
                 onError(friendlyError(error))
@@ -135,12 +137,29 @@ class SpeechEngine(private val context: Context) {
 
     /** Libera el reconocedor (obligatorio antes de hablar por TTS). */
     fun destroy() {
+        cancelRetry()
         try {
             recognizer?.cancel()
             recognizer?.destroy()
         } catch (_: Throwable) {
         }
         recognizer = null
+    }
+
+    /** Deja un reintento en cola (uno solo a la vez; se limpia en `destroy`). */
+    private fun scheduleRetry(delayMs: Long, block: () -> Unit) {
+        cancelRetry()
+        val task = Runnable {
+            pendingRetry = null
+            block()
+        }
+        pendingRetry = task
+        handler.postDelayed(task, delayMs)
+    }
+
+    private fun cancelRetry() {
+        pendingRetry?.let { handler.removeCallbacks(it) }
+        pendingRetry = null
     }
 
     private fun startListening(

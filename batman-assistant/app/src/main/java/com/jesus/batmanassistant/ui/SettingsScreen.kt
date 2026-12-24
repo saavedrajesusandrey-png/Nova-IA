@@ -138,6 +138,14 @@ fun SettingsRoute(activity: FragmentActivity) {
                     Uri.parse("package:$pkg")
                 )
             )
+            // Cualquier otro ítem (p. ej. «Inicio automático»): se abre la
+            // pantalla de la app para que el usuario conceda lo que falte.
+            else -> specialAccess.launch(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:$pkg")
+                )
+            )
         }
     }
 
@@ -238,7 +246,7 @@ fun SettingsRoute(activity: FragmentActivity) {
         updateInstalling = updateInstalling,
         updateError = updateError,
         onUpdateInstall = { UpdateState.startInstall(activity) },
-        onUpdateDismiss = { UpdateState.dismiss() },
+        onUpdateDismiss = { UpdateState.dismiss(activity) },
         activity = activity
     )
 }

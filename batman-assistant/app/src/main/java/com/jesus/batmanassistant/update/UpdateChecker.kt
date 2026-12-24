@@ -54,9 +54,34 @@ object UpdateChecker {
     suspend fun check(context: Context): Available? = withContext(Dispatchers.IO) {
         try {
             val json = fetchLatestRelease() ?: return@withContext null
-            parseAvailable(json, context)
+            val found = parseAvailable(json, context)
+            // El usuario dijo «Después» para ESTA versión: no se vuelve a
+            // molestar hasta que se publique una más nueva (otro updated_at).
+            val dismissed = com.jesus.batmanassistant.data.AppPrefs(context).updateDismissedTag
+            if (found != null && found.updatedAt == dismissed) {
+                cleanStaleUpdates(context)
+                return@withContext null
+            }
+            if (found == null) cleanStaleUpdates(context)
+            found
         } catch (t: Throwable) {
             null   // sin internet o con la API limitada: se sigue como antes
+        }
+    }
+
+    /**
+     * Borra los .apk de más de un día que quedaron en `updates/` (el
+     * instalador ya no los necesita). Así la caché no crece sin límite con
+     * cada versión publicada.
+     */
+    private fun cleanStaleUpdates(context: Context) {
+        try {
+            val dir = File(context.getExternalFilesDir(null) ?: return, "updates")
+            val cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+            dir.listFiles()?.forEach { f ->
+                if (f.lastModified() < cutoff) f.delete()
+            }
+        } catch (_: Throwable) {
         }
     }
 

@@ -6,7 +6,7 @@
     <string name="channel_desc">Servicio en primer plano que escucha la palabra clave «Oye Batman».</string>
 
     <string name="notif_title">Batman Assistant activo</string>
-    <string name="notif_text">Escuchando «Oye Batman». Tocá el círculo para una prueba rápida.</string>
+    <string name="notif_text">Escuchando «Oye Batman» en segundo plano. Tocá «Probar» para una prueba.</string>
     <string name="notif_action_test">Probar</string>
     <string name="notif_action_stop">Detener</string>
 </resources>
