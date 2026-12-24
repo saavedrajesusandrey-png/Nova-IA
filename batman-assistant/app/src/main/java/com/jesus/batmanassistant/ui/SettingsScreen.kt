@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -76,6 +77,7 @@ import com.jesus.batmanassistant.service.BatmanOverlayService
 import com.jesus.batmanassistant.ui.theme.BatmanColors
 import com.jesus.batmanassistant.update.UpdateChecker
 import com.jesus.batmanassistant.update.UpdateState
+import com.jesus.batmanassistant.voice.VoiceEnroller
 import com.jesus.batmanassistant.wake.VoskModel
 
 /**
@@ -93,6 +95,10 @@ fun SettingsRoute(activity: FragmentActivity) {
     var tick by remember { mutableIntStateOf(0) }
     fun refresh() { tick++ }
 
+    // Si el usuario toca «Recordar mi voz» sin permiso de micrófono, se pide
+    // el permiso y, en cuanto lo otorgue, se lanza la grabación sola.
+    var pendingEnroll by remember { mutableStateOf(false) }
+
     // Vuelve a medir los permisos cada vez que la app vuelve a primer plano
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -108,7 +114,13 @@ fun SettingsRoute(activity: FragmentActivity) {
     ) { refresh() }
     val singlePermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { refresh() }
+    ) { granted ->
+        refresh()
+        if (pendingEnroll) {
+            pendingEnroll = false
+            if (granted) VoiceEnroller.start(activity)
+        }
+    }
     val specialAccess = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { refresh() }
@@ -167,6 +179,17 @@ fun SettingsRoute(activity: FragmentActivity) {
     // Se vuelve a medir en cada ciclo de vida: la huella puede cambiar desde
     // el servicio (se registra sola al decir «Oye Batman»).
     val voiceEnrolled = remember(tick) { appPrefs.voicePrint.isNotEmpty() }
+
+    // Botón «Recordar mi voz»: estado de la grabación en curso.
+    val enrollStatus by VoiceEnroller.status.collectAsState()
+    val enrollLeft by VoiceEnroller.secondsLeft.collectAsState()
+    // Al terminar de grabar se activó «solo mi voz»: se refleja al instante.
+    LaunchedEffect(enrollStatus) {
+        if (enrollStatus == VoiceEnroller.Status.DONE) {
+            voiceLock = appPrefs.voiceLock
+            refresh()
+        }
+    }
     val voskStatus by VoskModel.status.collectAsState()
 
     fun startService() {
@@ -241,6 +264,19 @@ fun SettingsRoute(activity: FragmentActivity) {
             appPrefs.clearVoicePrint()
             refresh()
         },
+        enrollStatus = enrollStatus,
+        enrollLeft = enrollLeft,
+        onEnrollVoice = {
+            val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                activity, Manifest.permission.RECORD_AUDIO
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                VoiceEnroller.start(activity)
+            } else {
+                pendingEnroll = true
+                singlePermission.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        },
         update = update,
         updateProgress = updateProgress,
         updateInstalling = updateInstalling,
@@ -274,6 +310,9 @@ private fun SettingsScreen(
     onVoiceLockChange: (Boolean) -> Unit,
     voiceEnrolled: Boolean,
     onReenrollVoice: () -> Unit,
+    enrollStatus: VoiceEnroller.Status,
+    enrollLeft: Int,
+    onEnrollVoice: () -> Unit,
     update: UpdateChecker.Available?,
     updateProgress: Int,
     updateInstalling: Boolean,
@@ -503,7 +542,7 @@ private fun SettingsScreen(
                     modifier = Modifier.padding(vertical = 10.dp)
                 )
 
-                // ------------------------------------ identificación de voz
+                // ------------------------- identificación de voz (botón)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -513,15 +552,39 @@ private fun SettingsScreen(
                             fontWeight = FontWeight.Medium
                         )
                         Text(
-                            text = if (voiceEnrolled) {
-                                "Tu voz ya está identificada: «Oye Batman» solo te responde " +
-                                    "a vos. Si habla otra persona, el asistente no se activa " +
-                                    "(ni vibra ni dice nada)."
-                            } else {
-                                "Todavía no hay voz identificada: la primera persona que " +
-                                    "diga «Oye Batman» queda registrada como dueña."
+                            text = when (enrollStatus) {
+                                VoiceEnroller.Status.DONE ->
+                                    "✓ Tu voz quedó identificada: «Oye Batman» ahora solo " +
+                                        "te responde a vos (a los demás ni se enciende)."
+
+                                VoiceEnroller.Status.NO_VOICE ->
+                                    "No se escuchó tu voz: hablá con naturalidad durante " +
+                                        "los 5 segundos (un saludo, tu nombre) e intentá " +
+                                        "de nuevo."
+
+                                VoiceEnroller.Status.MIC_BUSY ->
+                                    "No pude usar el micrófono: puede estar ocupado por " +
+                                        "el asistente. Esperá un momento y probá de nuevo."
+
+                                VoiceEnroller.Status.RECORDING ->
+                                    "Grabando tu voz… hablá ahora."
+
+                                else -> if (voiceEnrolled) {
+                                    "Tu voz ya está identificada: «Oye Batman» solo te " +
+                                        "responde a vos. Si habla otra persona, el " +
+                                        "asistente no se activa (ni vibra ni dice nada)."
+                                } else {
+                                    "Todavía no hay voz identificada: grabá la tuya acá " +
+                                        "abajo, o se registra sola la primera vez que " +
+                                        "digás «Oye Batman»."
+                                }
                             },
-                            color = BatmanColors.TextSecondary,
+                            color = when (enrollStatus) {
+                                VoiceEnroller.Status.DONE -> BatmanColors.Accent
+                                VoiceEnroller.Status.NO_VOICE,
+                                VoiceEnroller.Status.MIC_BUSY -> Color(0xFFFF8A80)
+                                else -> BatmanColors.TextSecondary
+                            },
                             fontSize = 11.5.sp,
                             lineHeight = 15.sp
                         )
@@ -536,33 +599,66 @@ private fun SettingsScreen(
                     )
                 }
 
-                if (voiceEnrolled) {
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedButton(
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = onEnrollVoice,
+                    enabled = enrollStatus != VoiceEnroller.Status.RECORDING,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = BatmanColors.Accent,
+                        contentColor = Color(0xFF141414),
+                        disabledContainerColor = BatmanColors.AccentDim,
+                        disabledContentColor = Color(0xFF141414)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = when (enrollStatus) {
+                            VoiceEnroller.Status.RECORDING ->
+                                "Grabando tu voz… ${enrollLeft}s"
+                            else -> if (voiceEnrolled) {
+                                "Volver a grabar mi voz"
+                            } else {
+                                "🎙️  Recordar mi voz"
+                            }
+                        },
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp
+                    )
+                }
+                Text(
+                    text = when (enrollStatus) {
+                        VoiceEnroller.Status.RECORDING ->
+                            "Hablá con normalidad durante 5 segundos: un saludo o tu " +
+                                "nombre. Se guarda solo en el teléfono."
+                        VoiceEnroller.Status.DONE ->
+                            "Listo: la huella se guardó en el teléfono y «Solo mi voz» " +
+                                "quedó encendido. Cada uso la afina un poco más."
+                        VoiceEnroller.Status.NO_VOICE,
+                        VoiceEnroller.Status.MIC_BUSY ->
+                            "Tocá el botón para intentarlo otra vez."
+                        else ->
+                            "Se calcula tu huella de voz en el teléfono (sin internet " +
+                                "ni envío de audio): a partir de ahí solo vos podés " +
+                                "activar al asistente."
+                    },
+                    color = BatmanColors.TextSecondary,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+
+                if (voiceEnrolled && enrollStatus != VoiceEnroller.Status.RECORDING) {
+                    TextButton(
                         onClick = onReenrollVoice,
-                        shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            BatmanColors.AccentDim
-                        ),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = BatmanColors.Accent
-                        )
+                        modifier = Modifier.padding(top = 2.dp)
                     ) {
                         Text(
-                            text = "Volver a registrar mi voz",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp
+                            text = "Borrar mi voz registrada",
+                            color = BatmanColors.TextSecondary,
+                            fontSize = 12.sp
                         )
                     }
-                    Text(
-                        text = "Se borra la huella y la próxima orden vuelve a identificar " +
-                            "quién habla (ideal si la registró otra persona).",
-                        color = BatmanColors.TextSecondary,
-                        fontSize = 11.sp,
-                        lineHeight = 14.sp,
-                        modifier = Modifier.padding(top = 6.dp)
-                    )
                 }
 
                 HorizontalDivider(

@@ -81,6 +81,12 @@ class BatmanOverlayService : android.app.Service() {
         const val ACTION_STOP = "com.jesus.batmanassistant.STOP"
         const val ACTION_REFRESH = "com.jesus.batmanassistant.REFRESH"
 
+        /** «Recordar mi voz»: suelta el micrófono para grabar en Ajustes. */
+        const val ACTION_LISTEN_PAUSE = "com.jesus.batmanassistant.LISTEN_PAUSE"
+
+        /** Fin de la grabación: vuelve a escuchar «Oye Batman». */
+        const val ACTION_LISTEN_RESUME = "com.jesus.batmanassistant.LISTEN_RESUME"
+
         /** Silencios seguidos antes de volver al reposo sin hablar. */
         const val MAX_SILENT_ATTEMPTS = 4
 
@@ -242,6 +248,17 @@ class BatmanOverlayService : android.app.Service() {
                 // Reaplica la configuración al instante (círculo oculto/visible)
                 startAsForeground()
                 updateCircleVisibility()
+                return START_STICKY
+            }
+            ACTION_LISTEN_PAUSE -> {
+                // «Recordar mi voz» desde Ajustes: se suelta el micrófono
+                // (solo en reposo; en una conversación no se interrumpe).
+                if (!busy) wake.stop()
+                return START_STICKY
+            }
+            ACTION_LISTEN_RESUME -> {
+                // Fin de la grabación de voz: se vuelve a la escucha normal.
+                if (!busy && isActive.value) startWakeWord()
                 return START_STICKY
             }
             ACTION_TEST -> {

@@ -9,6 +9,29 @@ saludo en voz alta, escucha, acción real o búsqueda en vivo.
 
 ---
 
+## ✨ Novedades (v1.9)
+
+- 🎙️ **Botón «Recordar mi voz»** (Ajustes → Voz): tocás el botón, hablás
+  **5 segundos** (un saludo o tu nombre) y el asistente **guarda tu voz en
+  el teléfono** — con cuenta regresiva en pantalla y confirmación «✓ Tu
+  voz quedó identificada». Si hay otra persona hablando, no se registra.
+- 🔒 **Solo esa voz**: al grabarla se enciende solo **«Solo mi voz»**:
+  a partir de ahí «Oye Batman» **solo te responde a vos** — si habla otra
+  persona ni se enciende (ni vibra ni dice nada). Botón aparte **«Borrar mi
+  voz registrada»** si querés volver a empezar.
+- 🎛️ **Sin pelea por el micrófono**: mientras se graba, el servicio **hace
+  una pausa** de la escucha «Oye Batman» y al terminar vuelve solo; si el
+  micrófono está ocupado se avisa en pantalla (nada de fallos silenciosos).
+- 🔐 **Sin permiso no pasa nada raro**: si todavía no diste el permiso de
+  micrófono, al tocar el botón se pide y la grabación arranca **sola** en
+  cuanto lo otorgás.
+
+> **v1.8:** preguntas y errores siempre en voz alta, contactos más seguros
+> (nunca marca al primero parecido), «¿qué es…?» se contesta con el cerebro,
+> animación sin tirones y con menos batería, audio y caché del TTS limpios,
+> «Después» en actualizaciones persistente y desbloqueo que no se pierde al
+> girar.
+
 ## ✨ Novedades (v1.8)
 
 - 🗣️ **Nunca más quedás sin respuesta**: con las acciones en silencio
@@ -329,6 +352,7 @@ app/src/main/java/com/jesus/batmanassistant/
 ├── voice/NaturalVoice.kt           ← Gemini TTS (voz única Fenrir) → voz del sistema
 ├── voice/VoicePrint.kt             ← huella de voz 100 % local (FFT + bandas mel, 26 valores)
 ├── voice/VoiceGate.kt              ← «solo mi voz»: registra al dueño y descarta a los demás
+├── voice/VoiceEnroller.kt          ← botón «Recordar mi voz»: graba 5 s y guarda tu huella
 ├── voice/Greetings.kt              ← saludos variados por hora del día
 ├── voice/SpeechEngine.kt           ← STT es-CO → es-419 → es-ES + nivel de voz (RMS)
 ├── brain/CommandRouter.kt          ← intents locales: apps, alarmas, llamadas, música, linterna…
