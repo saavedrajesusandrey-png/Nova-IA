@@ -46,7 +46,7 @@ object VoiceEnroller {
         if (status.value == Status.RECORDING) return
         val app = context.applicationContext
         status.value = Status.RECORDING
-        secondsLeft.value = DURATION_MS / 1000
+        secondsLeft.value = (DURATION_MS / 1000).toInt()
 
         // Si el servicio está en la escucha, se le pide que suelte el micrófono.
         val paused = BatmanOverlayService.isActive.value
