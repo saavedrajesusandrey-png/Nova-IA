@@ -38,7 +38,14 @@ object VoicePrint {
     const val DIM = COEFS * 2
 
     /** Similitud mínima (coseno) con la voz ya registrada. */
-    const val MIN_SIMILARITY = 0.85f
+    const val MIN_SIMILARITY = 0.90f
+
+    /**
+     * Similitud a partir de la cual la lectura **afina** la huella guardada.
+     * Solo las lecturas muy parecidas actualizan el registro: así una voz
+     * parecida pero ajena nunca "empuja" la huella hacia ella.
+     */
+    const val ADAPT_SIMILARITY = 0.93f
 
     private const val SAMPLE_RATE = 16_000
     private const val FRAME = 512        // 32 ms por cuadro

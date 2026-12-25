@@ -25,6 +25,13 @@ saludo en voz alta, escucha, acción real o búsqueda en vivo.
 - 🔐 **Sin permiso no pasa nada raro**: si todavía no diste el permiso de
   micrófono, al tocar el botón se pide y la grabación arranca **sola** en
   cuanto lo otorgás.
+- 🚪 **Cierre total (solo tu voz)**: umbral de identificación más estricto
+  (**0,90** en vez de 0,85), la huella **solo se afina con lecturas muy
+  tuyas** (una voz parecida ya no puede "empujar" el registro hacia ella),
+  si no se puede leer la voz **no se abre** (no poder verificar ≠ ser vos) y
+  si el motor de escucha falla **ya no cae al plan B** (que no verifica voz):
+  se reintenta hasta que vuelva el micrófono. Antes, cualquier persona
+  podía despertarlo cuando el plan B entraba en acción.
 
 > **v1.8:** preguntas y errores siempre en voz alta, contactos más seguros
 > (nunca marca al primero parecido), «¿qué es…?» se contesta con el cerebro,

@@ -7,6 +7,7 @@ import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.jesus.batmanassistant.data.AppPrefs
 import com.jesus.batmanassistant.voice.VoiceGate
 import org.vosk.Model
 import org.vosk.Recognizer
@@ -48,6 +49,9 @@ class VoskWakeWordEngine(
     /** Fallos seguidos del hilo de captura (si hay varios, plan B). */
     private var failures = 0
 
+    /** Encuestas hechas esperando el modelo con «solo mi voz» activo. */
+    private var modelWaits = 0
+
     @Volatile
     private var running = false
 
@@ -59,14 +63,57 @@ class VoskWakeWordEngine(
         this.onWake = onWake
         running = true
         failures = 0
+        modelWaits = 0
 
         val model = VoskModel.current
-        if (model == null) {
-            // Modelo descargándose: reconocimiento del sistema como plan B.
-            fallbackStart()
-        } else {
-            startCapture(model)
+        when {
+            model != null -> startCapture(model)
+            // «Solo mi voz» activo: el plan B (reconocimiento del sistema)
+            // NO tiene cómo verificar quién habla, así que **no se usa**:
+            // se espera el modelo y se reintenta la descarga si hace falta.
+            voiceLocked() -> waitForModel()
+            // Modelo descargándose y sin huella que proteger:
+            // reconocimiento del sistema como plan B.
+            else -> fallbackStart()
         }
+    }
+
+    /**
+     * ¿Está activo el modo «solo mi voz» con una huella guardada? Si es
+     * así, solo puede despertarlo el dueño: cualquier otro camino (plan B)
+     * aceptaría a cualquiera.
+     */
+    private fun voiceLocked(): Boolean = try {
+        val prefs = AppPrefs(appContext)
+        prefs.voiceLock && prefs.voicePrint.isNotEmpty()
+    } catch (_: Throwable) {
+        false
+    }
+
+    /**
+     * Espera al modelo de Vosk (con la descarga reintentándose) mientras
+     * la voz del dueño es obligatoria: sin modelo no hay forma de juzgar
+     * la voz, pero tampoco se le abre la puerta a los demás.
+     */
+    private fun waitForModel() {
+        if (!running) return
+        VoskModel.ensure(appContext)   // si la descarga falló, vuelve a intentar
+        val model = VoskModel.current
+        if (model != null) {
+            modelWaits = 0
+            startCapture(model)
+            return
+        }
+        modelWaits++
+        if (modelWaits * MODEL_POLL_MS >= MODEL_WAIT_MAX_MS) {
+            // Sin modelo tras varios minutos (sin internet, por ejemplo):
+            // se usa el plan B para que el asistente no quede mudo.
+            Log.w(TAG, "Modelo de voz no disponible a tiempo: plan B")
+            modelWaits = 0
+            fallbackStart()
+            return
+        }
+        mainHandler.postDelayed({ if (running) waitForModel() }, MODEL_POLL_MS)
     }
 
     // ------------------------------------------------------------ captura PCM
@@ -99,13 +146,16 @@ class VoskWakeWordEngine(
                 accepted -> mainHandler.post { deliverWake() }
                 running -> {
                     // Salida anormal (micrófono ocupado o liberado por el
-                    // sistema): se reintenta y, si insiste, plan B.
+                    // sistema): se reintenta. Con «solo mi voz» activo NO se
+                    // pasa al plan B (no verifica voz): se insiste hasta que
+                    // el micrófono vuelva.
                     failures++
-                    if (failures >= MAX_FAILURES) {
+                    if (failures >= MAX_FAILURES && !voiceLocked()) {
                         Log.w(TAG, "Sin micrófono estable: uso el reconocimiento del sistema")
                         mainHandler.post { fallbackStart() }
                     } else {
-                        mainHandler.postDelayed({ if (running) startCapture(model) }, 800L)
+                        val delay = if (voiceLocked()) RETRY_LOCKED_MS else 800L
+                        mainHandler.postDelayed({ if (running) startCapture(model) }, delay)
                     }
                 }
                 else -> Unit
@@ -267,5 +317,14 @@ class VoskWakeWordEngine(
 
         /** Fallos seguidos del hilo de captura antes de pasar al plan B. */
         const val MAX_FAILURES = 3
+
+        /** Reintento con «solo micrófono del dueño»: sin plan B, sin apuro. */
+        const val RETRY_LOCKED_MS = 2_000L
+
+        /** Cada cuánto se mira si el modelo de Vosk ya está listo. */
+        const val MODEL_POLL_MS = 2_000L
+
+        /** Máximo de espera del modelo antes de aceptar el plan B. */
+        const val MODEL_WAIT_MAX_MS = 300_000L
     }
 }

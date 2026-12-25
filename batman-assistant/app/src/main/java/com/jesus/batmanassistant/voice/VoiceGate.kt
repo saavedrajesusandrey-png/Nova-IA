@@ -35,23 +35,30 @@ object VoiceGate {
         // Identificación de voz apagada por el usuario.
         if (!prefs.voiceLock) return true
 
-        val fresh = VoicePrint.extract(pcm) ?: return true   // sin voz clara no se juzga
-        val storedText = prefs.voicePrint
-        val stored = VoicePrint.decode(storedText)
+        val stored = VoicePrint.decode(prefs.voicePrint)
+        val fresh = VoicePrint.extract(pcm)
 
         // Primer uso: se registra a quien esté hablando (el dueño).
         if (stored == null) {
+            if (fresh == null) return true   // nada claro que registrar aún
             prefs.voicePrint = VoicePrint.encode(fresh)
             return true
         }
 
+        // Con huella guardada, si no se pudo leer la voz **no se deja pasar**:
+        // no poder verificar no es ser el dueño. La palabra clave se puede
+        // repetir y la próxima ventana se juzga de nuevo.
+        if (fresh == null) return false
+
         val similarity = VoicePrint.similarity(stored, fresh)
         if (similarity < VoicePrint.MIN_SIMILARITY) return false
 
-        // Misma voz: se aprende un poco más de cada lectura.
-        prefs.voicePrint = VoicePrint.encode(
-            VoicePrint.adapt(stored, fresh, weight = 0.2f)
-        )
+        // Misma voz (muy parecida): se afina un poco el registro.
+        if (similarity >= VoicePrint.ADAPT_SIMILARITY) {
+            prefs.voicePrint = VoicePrint.encode(
+                VoicePrint.adapt(stored, fresh, weight = 0.15f)
+            )
+        }
         return true
     }
 }
