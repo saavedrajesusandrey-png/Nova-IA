@@ -75,9 +75,10 @@ class SpeechWakeWordEngine(
     private fun listenOnce(onWake: () -> Unit) {
         if (!isRunning) return
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            // Sin reconocedor (aún no está disponible): se reintenta en 5 s.
-            // Apagarse en silencio aquí dejaba al asistente mudo para siempre
-            // sin que nadie se enterara.
+            // Sin reconocedor (aún no está disponible): se libera lo que
+            // hubiera y se reintenta en 5 s. Apagarse en silencio aquí
+            // dejaba al asistente mudo para siempre sin aviso.
+            release()
             restart(onWake, 5_000L)
             return
         }

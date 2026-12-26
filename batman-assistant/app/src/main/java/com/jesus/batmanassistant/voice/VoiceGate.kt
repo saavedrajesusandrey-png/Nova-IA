@@ -116,8 +116,8 @@ object VoiceGate {
     }
 
     /** Lee todas las plantillas separadas por «|» (formato nuevo y viejo). */
-    private fun decodeAll(raw: String): List<FloatArray> =
+    private fun decodeAll(raw: String): MutableList<FloatArray> =
         raw.split("|").mapNotNull { part ->
             if (part.isBlank()) null else VoicePrint.decode(part)
-        }
+        }.toMutableList()
 }

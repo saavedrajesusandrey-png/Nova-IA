@@ -59,16 +59,20 @@ class BiometricGate(private val activity: FragmentActivity) {
         )
 
         val info = if (strongOk) {
-            // Siempre hay salida al PIN/patrón del sistema dentro del mismo
-            // prompt (y sin botón «Cancelar» que rompe esa combinación).
-            BiometricPrompt.PromptInfo.Builder()
+            val builder = BiometricPrompt.PromptInfo.Builder()
                 .setTitle("Batman Assistant")
                 .setSubtitle("Zona reservada al dueño del dispositivo")
-                .setAllowedAuthenticators(
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                // Desde Android 11 el mismo prompt ofrece el PIN/patrón del
+                // sistema como alternativa (sin botón «Cancelar» roto).
+                builder.setAllowedAuthenticators(
                     BiometricManager.Authenticators.BIOMETRIC_STRONG or
                         BiometricManager.Authenticators.DEVICE_CREDENTIAL
                 )
-                .build()
+            } else {
+                builder.setNegativeButtonText("Cancelar")
+            }
+            builder.build()
         } else {
             // Sin biométricos fuertes: usamos el bloqueo del sistema (PIN/patrón).
             BiometricPrompt.PromptInfo.Builder()
