@@ -238,12 +238,13 @@ class VoskWakeWordEngine(
                     lastHypothesis = hypothesis
                     lastCheckAt = now
                     if (hypothesis.contains(keyword, ignoreCase = true)) {
-                        // ¿Es la voz del dueño? Se juzga con el tramo corto
-                        // donde se dijo la palabra clave (si no hay huella
-                        // registrada, no se activa para nadie).
+                        // ¿Es la voz del dueño? Se juzga con la ventana
+                        // completa (3 s): la puerta arma sub-ventanas desde
+                        // ahí para no perder la frase aunque el reconocimiento
+                        // avise tarde. Si no hay huella, no entra nadie.
                         if (VoiceGate.allowed(
                                 appContext,
-                                verifyPcm = snapshotRing(GATE_MS)
+                                verifyPcm = snapshotRing()
                             )
                         ) {
                             return true
@@ -403,9 +404,6 @@ class VoskWakeWordEngine(
 
         /** Cada cuántos sondeos se reintenta la descarga del modelo. */
         const val ENSURE_EVERY = 10
-
-        /** Tramo que se juzga: alrededor de la palabra clave (los últimos ms). */
-        const val GATE_MS = 2_500
 
         /** Separación mínima entre avisos de rechazo (dos toques). */
         const val BUZZ_REJECT_MS = 4_000L

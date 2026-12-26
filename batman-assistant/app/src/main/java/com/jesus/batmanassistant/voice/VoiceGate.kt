@@ -33,8 +33,8 @@ import com.jesus.batmanassistant.data.AppPrefs
  */
 object VoiceGate {
 
-    /** Cuadros de voz mínimos para juzgar (~0,4 s: «Oye Batman» alcanza). */
-    private const val GATE_MIN_FRAMES = 25
+    /** Cuadros de voz mínimos para juzgar (~0,3 s: «Oye Batman» alcanza). */
+    private const val GATE_MIN_FRAMES = 20
 
     /** Marcador de diagnóstico: «solo mi voz» sin huella registrada. */
     private const val NO_PRINT_SIM = -3f
@@ -78,38 +78,68 @@ object VoiceGate {
         }
 
         // Si no se pudo leer la voz **no se deja pasar**.
-        val fresh = VoicePrint.extract(verifyPcm, minFrames = GATE_MIN_FRAMES)
-        if (fresh == null) {
-            record(prefs, sim = NO_VOICE_SIM, ok = false)
-            return false
+        //
+        // Se juzga en VENTANAS (completa y las últimas 2 s y 1,5 s): así la
+        // palabra clave nunca queda fuera del tramo medido aunque el
+        // reconocimiento avise tarde, y tu voz se compara donde suena más
+        // clara. Cualquiera de las ventanas puede aceptar; una voz ajena
+        // sale baja en TODAS (su audio está en las más cortas, que son las
+        // que disparan el encendido), así que nadie se monta en la tuya.
+        val windows = listOf(
+            verifyPcm,
+            tail(verifyPcm, 2_000),
+            tail(verifyPcm, 1_500)
+        )
+        var best = Float.NEGATIVE_INFINITY
+        var bestIndex = 0
+        var bestFresh: FloatArray? = null
+        for (window in windows) {
+            val fresh = VoicePrint.extract(window, minFrames = GATE_MIN_FRAMES)
+                ?: continue
+            for (i in templates.indices) {
+                val s = VoicePrint.similarity(templates[i], fresh)
+                if (s > best) {
+                    best = s
+                    bestIndex = i
+                    bestFresh = fresh
+                }
+            }
         }
 
-        // Se compara contra TODAS las plantillas y gana la mejor.
-        var bestIndex = 0
-        var best = VoicePrint.similarity(templates[0], fresh)
-        for (i in 1 until templates.size) {
-            val s = VoicePrint.similarity(templates[i], fresh)
-            if (s > best) {
-                best = s
-                bestIndex = i
-            }
+        // Ni siquiera hubo voz clara en ninguna ventana.
+        if (best == Float.NEGATIVE_INFINITY) {
+            record(prefs, sim = NO_VOICE_SIM, ok = false)
+            return false
         }
 
         record(prefs, sim = best, ok = best >= VoicePrint.MIN_SIMILARITY)
         if (best < VoicePrint.MIN_SIMILARITY) return false
 
         // Misma voz (muy parecida): se afina esa plantilla un poco.
-        if (best >= VoicePrint.ADAPT_SIMILARITY) {
+        val adaptWith = bestFresh
+        if (best >= VoicePrint.ADAPT_SIMILARITY && adaptWith != null) {
             templates[bestIndex] = VoicePrint.adapt(
-                templates[bestIndex], fresh, weight = 0.15f
+                templates[bestIndex], adaptWith, weight = 0.15f
             )
             prefs.voicePrint = templates.joinToString("|") { VoicePrint.encode(it) }
         }
         return true
     }
 
+    /** Últimos [ms] milisegundos de un tramo PCM 16 bits mono a 16 kHz. */
+    private fun tail(pcm: ByteArray, ms: Int): ByteArray {
+        val bytes = ms * 16_000 / 1000 * 2
+        if (bytes >= pcm.size) return pcm
+        return pcm.copyOfRange(pcm.size - bytes, pcm.size)
+    }
+
     /** Guarda el resultado de la prueba para mostrarlo en Ajustes. */
     private fun record(prefs: AppPrefs, sim: Float, ok: Boolean) {
+        // Un «sin voz» (la ventana ya no contiene la frase, porque pasó el
+        // tiempo) no borra la prueba real reciente: si no, el último valor
+        // visible sería un inútil «sin voz» en lugar de la similitud.
+        val recent = System.currentTimeMillis() - prefs.lastGateAt < 8_000L
+        if (sim == NO_VOICE_SIM && recent && prefs.lastGateSim >= 0f) return
         prefs.lastGateSim = sim
         prefs.lastGateOk = ok
         prefs.lastGateAt = System.currentTimeMillis()

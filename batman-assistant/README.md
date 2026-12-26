@@ -9,6 +9,18 @@ saludo en voz alta, escucha, acción real o búsqueda en vivo.
 
 ---
 
+## ✨ Novedades (v1.11)
+
+- 🎯 **Tu voz entra siempre**: la puerta ahora juzga la frase en **tres
+  ventanas** (los 3 segundos completos y las últimas 2 s y 1,5 s) y toma
+  la mejor — la palabra clave nunca queda fuera del tramo medido aunque el
+  reconocimiento avise tarde, y tu voz se compara donde suena más clara.
+  Con eso se acaba el «a veces me activa y a veces no».
+- 📉 **Menos falsos rechazos por audio corto**: basta ~0,3 s de voz clara
+  para juzgar (antes pedía ~0,4 s y un silencio de más dejaba la prueba
+  sin efecto). Y un «sin voz» tardío ya **no borra** la prueba real
+  reciente: en Ajustes siempre ves la similitud que importa.
+
 ## ✨ Novedades (v1.10)
 
 - 🚪 **Cierre total: nadie más te despierta**. Con «Solo mi voz» encendido

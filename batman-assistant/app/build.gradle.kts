@@ -21,8 +21,8 @@ android {
         applicationId = "com.jesus.batmanassistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.10"
+        versionCode = 13
+        versionName = "1.11"
 
         // Solo ARM (cubre cualquier teléfono actual) y achica el APK
         ndk {
