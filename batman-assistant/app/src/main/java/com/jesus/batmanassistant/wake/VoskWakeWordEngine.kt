@@ -22,9 +22,10 @@ import org.vosk.Recognizer
  * despierta al asistente cuando la palabra clave la dice **el dueño**
  * (ver [VoiceGate]).
  *
- * Mientras el modelo se descarga, delega en [SpeechWakeWordEngine] para que
- * «Oye Batman» funcione desde el primer minuto (sin identificación de voz:
- * no hay audio crudo en ese camino).
+ * Mientras el modelo se descarga —y solo si el dueño apagó «solo mi
+ * voz»—, delega en [SpeechWakeWordEngine] para que «Oye Batman» funcione
+ * desde el primer minuto (sin identificación de voz: no hay audio crudo
+ * en ese camino). Con «solo mi voz» encendido nunca se usa ese camino.
  */
 class VoskWakeWordEngine(
     context: Context,
@@ -52,8 +53,25 @@ class VoskWakeWordEngine(
     /** Encuestas hechas esperando el modelo con «solo mi voz» activo. */
     private var modelWaits = 0
 
+    /** Última vibra de rechazo de voz (no se repite en cada re-intento). */
+    @Volatile
+    private var lastRejectBuzz = 0L
+
     @Volatile
     private var running = false
+
+    /**
+     * Sesión actual del motor: al cambiar (start/stop), el hilo de captura
+     * en curso se retira sin reprogramar nada. Evita que un hilo viejo —
+     * que ya no vio el `running=false` — siga escribiendo el ring y suelte
+     * el micrófono de otro hilo.
+     */
+    @Volatile
+    private var session = 0
+
+    /** true mientras un hilo de captura está vivo (no se solapan jamás). */
+    @Volatile
+    private var captureActive = false
 
     override val isRunning: Boolean
         get() = running
@@ -62,6 +80,7 @@ class VoskWakeWordEngine(
         if (running) return
         this.onWake = onWake
         running = true
+        session++
         failures = 0
         modelWaits = 0
 
@@ -72,32 +91,34 @@ class VoskWakeWordEngine(
             // NO tiene cómo verificar quién habla, así que **no se usa**:
             // se espera el modelo y se reintenta la descarga si hace falta.
             voiceLocked() -> waitForModel()
-            // Modelo descargándose y sin huella que proteger:
-            // reconocimiento del sistema como plan B.
+            // «Solo mi voz» apagado y modelo sin preparar: reconocimiento
+            // del sistema como plan B (el usuario no pidió identificación).
             else -> fallbackStart()
         }
     }
 
     /**
-     * ¿Está activo el modo «solo mi voz» con una huella guardada? Si es
-     * así, solo puede despertarlo el dueño: cualquier otro camino (plan B)
-     * aceptaría a cualquiera.
+     * ¿Está activo el modo «solo mi voz»? Mientras esté encendido, el plan B
+     * (reconocimiento del sistema) **no se usa**: no puede verificar quién
+     * habla y dejaría entrar a cualquiera — haya huella o no. Si no se puede
+     * leer la preferencia, se asume encendido (a prueba de fallos).
      */
     private fun voiceLocked(): Boolean = try {
-        val prefs = AppPrefs(appContext)
-        prefs.voiceLock && prefs.voicePrint.isNotEmpty()
+        AppPrefs(appContext).voiceLock
     } catch (_: Throwable) {
-        false
+        true
     }
 
     /**
      * Espera al modelo de Vosk (con la descarga reintentándose) mientras
      * la voz del dueño es obligatoria: sin modelo no hay forma de juzgar
-     * la voz, pero tampoco se le abre la puerta a los demás.
+     * la voz, pero **tampoco se le abre la puerta a los demás** — se
+     * espera mientras haga falta (el estado se ve en Ajustes).
      */
     private fun waitForModel() {
         if (!running) return
-        VoskModel.ensure(appContext)   // si la descarga falló, vuelve a intentar
+        // Reintento de descarga cada ~20 s (si falló, vuelve a intentar).
+        if (modelWaits % ENSURE_EVERY == 0) VoskModel.ensure(appContext)
         val model = VoskModel.current
         if (model != null) {
             modelWaits = 0
@@ -105,26 +126,19 @@ class VoskWakeWordEngine(
             return
         }
         modelWaits++
-        if (modelWaits * MODEL_POLL_MS >= MODEL_WAIT_MAX_MS) {
-            // Sin modelo tras varios minutos (sin internet, por ejemplo):
-            // se usa el plan B para que el asistente no quede mudo.
-            Log.w(TAG, "Modelo de voz no disponible a tiempo: plan B")
-            modelWaits = 0
-            fallbackStart()
-            return
-        }
         mainHandler.postDelayed({ if (running) waitForModel() }, MODEL_POLL_MS)
     }
 
     // ------------------------------------------------------------ captura PCM
 
     private fun startCapture(model: Model) {
+        val mySession = session
         Thread({
-            // Espera breve a que el hilo anterior suelte el micrófono: si se
-            // pide una activación justo al cerrar otra, no quedan dos
-            // AudioRecord peleando por el mismo hardware.
+            // Espera a que el hilo anterior TERMINE del todo: así nunca
+            // quedan dos AudioRecord (ni dos hilos escribiendo el ring)
+            // aunque se pidan activaciones muy pegadas.
             var waited = 0
-            while (recorder != null && waited < 1_000L) {
+            while (captureActive && waited < 2_000L) {
                 try {
                     Thread.sleep(50)
                 } catch (_: InterruptedException) {
@@ -132,15 +146,20 @@ class VoskWakeWordEngine(
                 }
                 waited += 50
             }
+            captureActive = true
 
             var accepted = false
             try {
-                accepted = captureLoop(model)
+                accepted = captureLoop(model, mySession)
             } catch (t: Throwable) {
-                Log.w(TAG, "Vosk no arrancó; uso el reconocimiento del sistema", t)
+                Log.w(TAG, "Vosk no arrancó; reintento de escucha", t)
             } finally {
-                releaseRecorder()
+                captureActive = false
             }
+
+            // Hilo de una sesión vieja (stop/start posterior): no reprograma
+            // nada ni toca el estado actual.
+            if (mySession != session) return@Thread
 
             when {
                 accepted -> mainHandler.post { deliverWake() }
@@ -170,10 +189,14 @@ class VoskWakeWordEngine(
      * Loop de reconocimiento: lee el micrófono, alimenta a Vosk y guarda los
      * últimos 3 s de audio. Devuelve `true` cuando el dueño dijo la palabra
      * clave (y en ese caso el micrófono ya quedó liberado).
+     *
+     * El micrófono lo libera **este mismo hilo** en su `finally` (el campo
+     * [recorder] puede haber pasado a otro hilo si hubo arranque solapado).
      */
-    private fun captureLoop(model: Model): Boolean {
+    private fun captureLoop(model: Model, mySession: Int): Boolean {
         // Vosk espera la frecuencia como Float (16 kHz → 16000.0).
         val rec = Recognizer(model, SAMPLE_RATE.toFloat())
+        var ownMic: AudioRecord? = null
         try {
             val minBuffer = AudioRecord.getMinBufferSize(
                 SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
@@ -186,8 +209,8 @@ class VoskWakeWordEngine(
                 AudioFormat.ENCODING_PCM_16BIT,
                 bufferSize
             )
+            ownMic = mic
             if (mic.state != AudioRecord.STATE_INITIALIZED) {
-                mic.release()
                 throw IllegalStateException("AudioRecord no inicializado")
             }
             recorder = mic
@@ -199,7 +222,7 @@ class VoskWakeWordEngine(
             var lastCheckAt = 0L
             var startedAt = System.currentTimeMillis()
 
-            while (running) {
+            while (running && session == mySession) {
                 val read = mic.read(chunk, 0, chunk.size)
                 if (read <= 0) break
 
@@ -215,11 +238,20 @@ class VoskWakeWordEngine(
                     lastHypothesis = hypothesis
                     lastCheckAt = now
                     if (hypothesis.contains(keyword, ignoreCase = true)) {
-                        // ¿Es la voz del dueño? (la primera de todas se registra)
-                        if (VoiceGate.allowed(appContext, snapshotRing())) {
+                        // ¿Es la voz del dueño? Se juzga con el tramo corto
+                        // donde se dijo la palabra clave (si no hay huella
+                        // registrada, no se activa para nadie).
+                        if (VoiceGate.allowed(
+                                appContext,
+                                verifyPcm = snapshotRing(GATE_MS)
+                            )
+                        ) {
                             return true
                         }
-                        // Otra voz: sigue escuchando como si nada pasara.
+                        // Otra voz: sigue escuchando como si nada pasara,
+                        // pero con una vibra corta y distinta (dos toques)
+                        // para que el dueño sepa que lo escuchó y lo rechazó.
+                        buzzRejected()
                     }
                 }
 
@@ -231,6 +263,21 @@ class VoskWakeWordEngine(
             }
             return false
         } finally {
+            // Libera SIEMPRE el micrófono de ESTE hilo: si hubo un arranque
+            // solapado, el campo `recorder` ya puede ser el de otro hilo.
+            val own = ownMic
+            ownMic = null
+            if (own != null) {
+                if (recorder === own) recorder = null
+                try {
+                    own.stop()
+                } catch (_: Throwable) {
+                }
+                try {
+                    own.release()
+                } catch (_: Throwable) {
+                }
+            }
             try {
                 rec.close()
             } catch (_: Throwable) {
@@ -254,23 +301,49 @@ class VoskWakeWordEngine(
         ringFill = minOf(ring.size, ringFill + bytes)
     }
 
-    /** Devuelve la ventana deslizante en orden cronológico. */
-    private fun snapshotRing(): ByteArray {
+    /** Devuelve la ventana deslizante en orden cronológico.
+     *
+     *  @param maxMs cantidad máxima de milisegundos que se devuelven (los
+     *         últimos). La puerta de voz juzga con un tramo corto: solo lo
+     *         que se dijo alrededor de la palabra clave, para que nadie se
+     *         "monte" en la voz del dueño de unos segundos antes.
+     */
+    private fun snapshotRing(maxMs: Int = RING_MS): ByteArray {
         if (ringFill == 0) return ByteArray(0)
-        if (ringFill < ring.size) return ring.copyOfRange(0, ringFill)
-        return ring.copyOfRange(ringPos, ring.size) + ring.copyOfRange(0, ringPos)
+        val chrono = if (ringFill < ring.size) {
+            ring.copyOfRange(0, ringFill)
+        } else {
+            ring.copyOfRange(ringPos, ring.size) + ring.copyOfRange(0, ringPos)
+        }
+        val keep = (maxMs * SAMPLE_RATE / 1000 * 2).coerceAtMost(chrono.size)
+        return if (keep >= chrono.size) chrono
+        else chrono.copyOfRange(chrono.size - keep, chrono.size)
     }
 
-    private fun releaseRecorder() {
-        val mic = recorder ?: return
-        recorder = null
-        try {
-            mic.stop()
-        } catch (_: Throwable) {
-        }
-        try {
-            mic.release()
-        } catch (_: Throwable) {
+    /**
+     * Aviso de rechazo: dos toques cortos (distintos de la vibra única de
+     * «activado») para que el dueño sepa que la palabra clave se oyó pero
+     * la voz no era la suya. Con toques repetidos no se llama más de una
+     * vez cada [BUZZ_REJECT_MS] (la hipótesis puede quedarse igual varios
+     * segundos y el motor la re-prueba cada [RECHECK_MS]).
+     */
+    private fun buzzRejected() {
+        val now = System.currentTimeMillis()
+        if (now - lastRejectBuzz < BUZZ_REJECT_MS) return
+        lastRejectBuzz = now
+        mainHandler.post {
+            try {
+                @Suppress("DEPRECATION")
+                val vibrator = appContext.getSystemService(
+                    android.content.Context.VIBRATOR_SERVICE
+                ) as? android.os.Vibrator
+                vibrator?.vibrate(
+                    android.os.VibrationEffect.createWaveform(
+                        longArrayOf(0, 55, 90, 55), -1
+                    )
+                )
+            } catch (_: Throwable) {
+            }
         }
     }
 
@@ -284,6 +357,9 @@ class VoskWakeWordEngine(
 
     private fun fallbackStart() {
         if (!running) return
+        // Red de seguridad: el plan B (reconocimiento del sistema) no puede
+        // verificar QUIÉN habla, así que jamás se usa con «solo mi voz».
+        if (voiceLocked()) return
         fallback.start {
             mainHandler.post { deliverWake() }
         }
@@ -291,6 +367,7 @@ class VoskWakeWordEngine(
 
     override fun stop() {
         running = false
+        session++              // el hilo de captura vigente se retira solo
         mainHandler.removeCallbacksAndMessages(null)
         // Solo se «apaga» el micrófono: la liberación la hace el hilo de
         // captura en su `finally`, así nunca queda un AudioRecord huérfano.
@@ -324,7 +401,13 @@ class VoskWakeWordEngine(
         /** Cada cuánto se mira si el modelo de Vosk ya está listo. */
         const val MODEL_POLL_MS = 2_000L
 
-        /** Máximo de espera del modelo antes de aceptar el plan B. */
-        const val MODEL_WAIT_MAX_MS = 300_000L
+        /** Cada cuántos sondeos se reintenta la descarga del modelo. */
+        const val ENSURE_EVERY = 10
+
+        /** Tramo que se juzga: alrededor de la palabra clave (los últimos ms). */
+        const val GATE_MS = 2_500
+
+        /** Separación mínima entre avisos de rechazo (dos toques). */
+        const val BUZZ_REJECT_MS = 4_000L
     }
 }

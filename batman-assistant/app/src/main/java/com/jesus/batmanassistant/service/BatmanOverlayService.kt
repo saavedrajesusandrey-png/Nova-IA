@@ -186,11 +186,16 @@ class BatmanOverlayService : android.app.Service() {
      */
     private suspend fun watchForUpdates() {
         while (true) {
+            // Si la consulta FALLA (sin red, API limitada) se reintenta en
+            // 1 h en lugar de esperar otras 20: así no se pierde el aviso
+            // de actualización hasta el día siguiente.
+            var waitMs = UPDATE_CHECK_MS
             try {
                 val now = System.currentTimeMillis()
                 if (now - prefs.lastUpdateCheck >= UPDATE_CHECK_MS) {
-                    prefs.lastUpdateCheck = now
                     val update = UpdateChecker.check(this)
+                    // El timestamp SOLO se guarda si la consulta salió bien.
+                    prefs.lastUpdateCheck = System.currentTimeMillis()
                     if (update != null && UpdateState.available.value == null) {
                         UpdateState.publish(update)
                         notifyUpdate(update)
@@ -198,8 +203,9 @@ class BatmanOverlayService : android.app.Service() {
                 }
             } catch (t: Throwable) {
                 Log.i(TAG, "No se pudo consultar actualización: $t")
+                waitMs = 60L * 60L * 1000L
             }
-            kotlinx.coroutines.delay(UPDATE_CHECK_MS)
+            kotlinx.coroutines.delay(waitMs)
         }
     }
 
@@ -267,6 +273,13 @@ class BatmanOverlayService : android.app.Service() {
                 startAsForeground()
                 showCircle()
                 activate("prueba manual")
+                // Si el servicio no estaba activado, se corta solo a los
+                // 10 s: la prueba no deja la escucha de fondo «eterna».
+                if (!prefs.serviceEnabled) {
+                    mainHandler.postDelayed(
+                        { if (!prefs.serviceEnabled) stopSelf() }, 10_000L
+                    )
+                }
             }
             else -> {   // ACTION_START, arranque tras actualizar o reinicio del sistema
                 prefs.serviceEnabled = true
@@ -379,7 +392,12 @@ class BatmanOverlayService : android.app.Service() {
             VoskModel.Status.DOWNLOADING -> "Descargando modelo de voz offline (39 MB, una sola vez)…"
             VoskModel.Status.LOADING -> "Cargando el modelo de voz…"
             VoskModel.Status.READY -> "Escuchando «Oye Batman» · offline, sin datos"
-            else -> getString(R.string.notif_text)
+            // Sin modelo no se puede verificar QUIÉN habla: con «solo mi
+            // voz» la escucha queda apagada (no se le abre la puerta a
+            // nadie). Se dice claro en lugar de prometer «escuchando».
+            VoskModel.Status.ERROR ->
+                "Sin modelo de voz: escucha desactivada hasta poder descargar"
+            VoskModel.Status.MISSING -> "Preparando el motor de escucha…"
         }
         try {
             val manager = getSystemService(NotificationManager::class.java)
@@ -739,7 +757,11 @@ class BatmanOverlayService : android.app.Service() {
                 // principal tironearían la animación del círculo.
                 val result = withContext(Dispatchers.IO) { router.route(text) }
                 if (gen != flowGen) return@launch
-                CommandLog.add(this@BatmanOverlayService, text, result.spoken)
+                // El historial es E/S de archivo: en el hilo principal
+                // podía trabar el arranque de la respuesta hablada.
+                withContext(Dispatchers.IO) {
+                    CommandLog.add(this@BatmanOverlayService, text, result.spoken)
+                }
 
                 circle?.setLevel(0f)
 
@@ -811,9 +833,11 @@ class BatmanOverlayService : android.app.Service() {
 
     /**
      * ¿Lo reconocido es el eco del altavoz con lo que el asistente acaba de
-     * decir (saludo o respuesta)? Solo se descarta si **todas** las palabras
-     * escuchadas están en el mensaje en curso: así, si mezclás tu orden con
-     * el saludo («buenas noches, ¿qué hora es?»), tu voz sí se atiende.
+     * decir (saludo o respuesta)? Mientras habla, el STT puede traer una
+     * palabra rara de más: si la **gran mayoría** de lo escuchado coincide
+     * con lo dicho (a lo sumo una palabra nueva), es eco y se ignora. Si
+     * mezclás tu orden con el saludo («buenas noches, ¿qué hora es?»),
+     * tus palabras no coinciden y tu orden sí se atiende.
      */
     private fun isEchoOfAssistant(text: String): Boolean {
         val spoken = speakingText ?: return false
@@ -823,11 +847,9 @@ class BatmanOverlayService : android.app.Service() {
         if (heard.size < 3) return false
         val said = echoTokens(spoken).toSet()
         if (said.isEmpty()) return false
-        // Si aparece una palabra que el asistente NO dijo, es el usuario.
-        val novel = heard.count { it !in said }
-        if (novel > 0) return false
         val hits = heard.count { it in said }
-        return hits >= maxOf(1, (heard.size * 0.6).toInt())
+        val novel = heard.size - hits
+        return novel <= 1 && hits >= maxOf(1, (heard.size * 0.7).toInt())
     }
 
     /** Palabras limpias (sin acentos ni puntuación) de una frase. */

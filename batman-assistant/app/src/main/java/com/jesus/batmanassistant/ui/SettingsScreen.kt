@@ -52,8 +52,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -78,13 +81,18 @@ import com.jesus.batmanassistant.ui.theme.BatmanColors
 import com.jesus.batmanassistant.update.UpdateChecker
 import com.jesus.batmanassistant.update.UpdateState
 import com.jesus.batmanassistant.voice.VoiceEnroller
+import com.jesus.batmanassistant.voice.VoicePrint
 import com.jesus.batmanassistant.wake.VoskModel
 
 /**
  * Permisos sin los cuales el servicio no puede arrancar. Todo lo demás es
  * opcional y no bloquea la activación.
+ *
+ * `notifications` NO bloquea: sin permiso de notificación el servicio en
+ * primer plano igual funciona (solo no se ve en el cajón) — bloquearlo era
+ * un falso bloqueo en Android 13+.
  */
-private val BLOCKING_IDS = setOf("mic", "overlay", "notifications")
+private val BLOCKING_IDS = setOf("mic", "overlay")
 
 /**
  * Punto de entrada de la UI: conecta permisos, estado del servicio y las
@@ -183,6 +191,16 @@ fun SettingsRoute(activity: FragmentActivity) {
     // Botón «Recordar mi voz»: estado de la grabación en curso.
     val enrollStatus by VoiceEnroller.status.collectAsState()
     val enrollLeft by VoiceEnroller.secondsLeft.collectAsState()
+    // Resultado de la última prueba de voz (lo escribe VoiceGate) y si la
+    // huella guardada se puede leer: así se ve de una si algo anda mal.
+    val lastGateSim = remember(tick) { appPrefs.lastGateSim }
+    val lastGateOk = remember(tick) { appPrefs.lastGateOk }
+    val lastGateAt = remember(tick) { appPrefs.lastGateAt }
+    val voicePrintBroken = remember(tick) {
+        val raw = appPrefs.voicePrint
+        raw.isNotEmpty() && raw.split("|")
+            .none { it.isNotBlank() && VoicePrint.decode(it) != null }
+    }
     // Al terminar de grabar se activó «solo mi voz»: se refleja al instante.
     LaunchedEffect(enrollStatus) {
         if (enrollStatus == VoiceEnroller.Status.DONE) {
@@ -260,12 +278,21 @@ fun SettingsRoute(activity: FragmentActivity) {
         },
         voiceEnrolled = voiceEnrolled,
         onReenrollVoice = {
-            // Se borra la huella: la próxima orden vuelve a identificar la voz.
+            // Se borra la huella Y se apaga «solo mi voz»: así no queda la
+            // ilusión de protección sin registro (el próximo en grabar vuelve
+            // a encenderlo con el botón).
             appPrefs.clearVoicePrint()
+            appPrefs.voiceLock = false
+            voiceLock = false
+            VoiceEnroller.status.value = VoiceEnroller.Status.IDLE
             refresh()
         },
         enrollStatus = enrollStatus,
         enrollLeft = enrollLeft,
+        lastGateSim = lastGateSim,
+        lastGateOk = lastGateOk,
+        lastGateAt = lastGateAt,
+        voicePrintBroken = voicePrintBroken,
         onEnrollVoice = {
             val granted = androidx.core.content.ContextCompat.checkSelfPermission(
                 activity, Manifest.permission.RECORD_AUDIO
@@ -312,6 +339,10 @@ private fun SettingsScreen(
     onReenrollVoice: () -> Unit,
     enrollStatus: VoiceEnroller.Status,
     enrollLeft: Int,
+    lastGateSim: Float,
+    lastGateOk: Boolean,
+    lastGateAt: Long,
+    voicePrintBroken: Boolean,
     onEnrollVoice: () -> Unit,
     update: UpdateChecker.Available?,
     updateProgress: Int,
@@ -588,6 +619,57 @@ private fun SettingsScreen(
                             fontSize = 11.5.sp,
                             lineHeight = 15.sp
                         )
+
+                        // Aviso según el estado REAL: si el modo está apagado,
+                        // si nadie registró voz o si la huella no se puede leer.
+                        val warning = when {
+                            !voiceLock ->
+                                "⚠ «Solo mi voz» está APAGADO: cualquier persona " +
+                                    "puede activarlo con «Oye Batman»."
+                            voicePrintBroken ->
+                                "⚠ La huella guardada no se puede leer: volvé a " +
+                                    "grabar tu voz con el botón de abajo."
+                            !voiceEnrolled ->
+                                "⚠ Nadie registrado todavía: mientras no grabes tu " +
+                                    "voz, «Oye Batman» no se activa para NADIE. " +
+                                    "Tocá el botón de abajo y decí un saludo durante " +
+                                    "los 5 segundos."
+                            else -> null
+                        }
+                        if (warning != null) {
+                            Text(
+                                text = warning,
+                                color = Color(0xFFFFB74D),
+                                fontSize = 11.5.sp,
+                                lineHeight = 15.sp,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                        }
+
+                        // Resultado de la ÚLTIMA prueba de voz: así se ve si
+                        // entró, por cuánto y cuándo (clave para afinar).
+                        if (lastGateAt > 0L) {
+                            val detail = when {
+                                lastGateSim <= -3.5f ->
+                                    "huella ilegible → volvé a grabar"
+                                lastGateSim <= -2.5f ->
+                                    "sin registro → grabá tu voz"
+                                lastGateSim < -1.5f ->
+                                    "sin voz clara → ✗ no se verificó"
+                                else -> "%.2f".format(
+                                    java.util.Locale("es"), lastGateSim
+                                ) + (if (lastGateOk) " → ✓ aceptada"
+                                else " → ✗ rechazada")
+                            }
+                            Text(
+                                text = "Última prueba: $detail · " + hace(lastGateAt),
+                                color = if (lastGateOk) BatmanColors.Accent
+                                else Color(0xFFFF8A80),
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
                     }
                     Switch(
                         checked = voiceLock,
@@ -676,11 +758,30 @@ private fun SettingsScreen(
                         )
                         Text(
                             text = voskStatusText(voskStatus),
-                            color = if (voskStatus == VoskModel.Status.READY) BatmanColors.Accent
-                            else BatmanColors.TextSecondary,
+                            color = when (voskStatus) {
+                                VoskModel.Status.READY -> BatmanColors.Accent
+                                VoskModel.Status.ERROR -> Color(0xFFFF8A80)
+                                else -> BatmanColors.TextSecondary
+                            },
                             fontSize = 11.5.sp,
                             lineHeight = 15.sp
                         )
+                    }
+                    if (voskStatus == VoskModel.Status.ERROR ||
+                        voskStatus == VoskModel.Status.MISSING
+                    ) {
+                        OutlinedButton(
+                            onClick = { VoskModel.ensure(activity) },
+                            shape = RoundedCornerShape(12.dp),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp, BatmanColors.AccentDim
+                            ),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = BatmanColors.Accent
+                            )
+                        ) {
+                            Text("Reintentar", fontSize = 12.sp)
+                        }
                     }
                 }
 
@@ -807,8 +908,21 @@ private fun voskStatusText(status: VoskModel.Status): String = when (status) {
     VoskModel.Status.READY -> "Vosk offline · funciona con el celular en el bolsillo"
     VoskModel.Status.DOWNLOADING -> "Descargando modelo de voz (39 MB, una sola vez)…"
     VoskModel.Status.LOADING -> "Cargando el modelo de voz…"
-    VoskModel.Status.ERROR -> "Sin modelo: se usa el reconocimiento del sistema"
+    VoskModel.Status.ERROR ->
+        "Sin modelo de voz: no se puede verificar quién habla. Reintentá la descarga."
     VoskModel.Status.MISSING -> "Preparando el motor de escucha…"
+}
+
+/** «hace 2 min», «hace 5 h», «recién» a partir de un timestamp (ms). */
+private fun hace(at: Long): String {
+    if (at <= 0L) return ""
+    val diff = System.currentTimeMillis() - at
+    return when {
+        diff < 60_000L -> "recién"
+        diff < 3_600_000L -> "hace ${diff / 60_000} min"
+        diff < 86_400_000L -> "hace ${diff / 3_600_000} h"
+        else -> "hace ${diff / 86_400_000} d"
+    }
 }
 
 /**
@@ -1164,9 +1278,23 @@ private fun SensitiveSections(activity: FragmentActivity) {
 @Composable
 private fun LogList(version: Int) {
     val context = LocalContext.current
-    val entries = remember(version) { CommandLog.read(context) }
+    // El historial es un archivo: se lee en el hilo de fondo para no
+    // trabar la animación del diálogo (produceState refresca solo si
+    // cambia `version`, es decir, al abrir o borrar).
+    val entries by produceState<List<CommandLog.Entry>?>(initialValue = null, version) {
+        value = withContext(Dispatchers.IO) { CommandLog.read(context) }
+    }
 
-    if (entries.isEmpty()) {
+    if (entries == null) {
+        Text(
+            text = "Cargando…",
+            color = BatmanColors.TextSecondary,
+            fontSize = 13.sp
+        )
+        return
+    }
+
+    if (entries!!.isEmpty()) {
         Text(
             text = "Todavía no hay órdenes registradas.",
             color = BatmanColors.TextSecondary,
@@ -1176,7 +1304,7 @@ private fun LogList(version: Int) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        entries.take(20).forEach { entry ->
+        entries!!.take(20).forEach { entry ->
             Column {
                 Text(
                     text = entry.command,

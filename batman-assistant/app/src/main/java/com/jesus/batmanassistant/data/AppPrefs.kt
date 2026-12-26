@@ -108,6 +108,28 @@ class AppPrefs(context: Context) {
     }
 
     /**
+     * Diagnóstico de la última prueba de voz (para Ajustes): similitud
+     * medida al decir «Oye Batman», si se aceptó y cuándo pasó. -1 = nunca.
+     */
+    var lastGateSim: Float
+        get() = prefs.getFloat(KEY_GATE_SIM, -1f)
+        set(value) {
+            prefs.edit().putFloat(KEY_GATE_SIM, value).apply()
+        }
+
+    var lastGateOk: Boolean
+        get() = prefs.getBoolean(KEY_GATE_OK, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_GATE_OK, value).apply()
+        }
+
+    var lastGateAt: Long
+        get() = prefs.getLong(KEY_GATE_AT, 0L)
+        set(value) {
+            prefs.edit().putLong(KEY_GATE_AT, value).apply()
+        }
+
+    /**
      * `updated_at` de la actualización que el usuario descartó («Después»):
      * así la tarjeta **no vuelve a aparecer** por la misma versión, pero sí
      * aparece en cuanto se publique una más nueva.
@@ -128,6 +150,9 @@ class AppPrefs(context: Context) {
         const val KEY_BARGE_IN = "barge_in"
         const val KEY_VOICE_LOCK = "voice_lock"
         const val KEY_VOICE_PRINT = "voice_print"
+        const val KEY_GATE_SIM = "gate_last_sim"
+        const val KEY_GATE_OK = "gate_last_ok"
+        const val KEY_GATE_AT = "gate_last_at"
         const val KEY_UPDATE_DISMISSED = "update_dismissed_tag"
     }
 }

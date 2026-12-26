@@ -15,8 +15,9 @@ import kotlin.math.sqrt
  *
  * Es lo que hace que «Oye Batman» solo responda a **tu voz**:
  *
- *  - **Primer uso**: la primera voz que diga la palabra clave queda
- *    registrada como la dueña (la del que manipula el teléfono).
+ *  - **Registro**: solo vos lo creás con el botón «Recordar mi voz» de
+ *    Ajustes (5 segundos hablando); hasta entonces, con «solo mi voz»
+ *    encendido el asistente no se activa para nadie.
  *  - **Después**: cada intento se compara con la registrada por similitud de
  *    coseno; si habla otra persona y la similitud baja de [MIN_SIMILARITY],
  *    el asistente no se activa (ni vibra ni habla).
@@ -75,8 +76,11 @@ object VoicePrint {
     /**
      * Extrae la huella de un tramo de PCM 16 bits mono a 16 kHz.
      * Devuelve `null` si hay muy poco audio o casi no hay voz.
+     *
+     * @param minFrames cuadros de voz mínimos (por defecto [MIN_FRAMES];
+     *        la puerta de voz pide más para no juzgar por migajas de audio).
      */
-    fun extract(pcm: ByteArray): FloatArray? {
+    fun extract(pcm: ByteArray, minFrames: Int = MIN_FRAMES): FloatArray? {
         val samples = pcm.size / 2
         if (samples < FRAME) return null
 
@@ -89,7 +93,7 @@ object VoicePrint {
         }
 
         val frames = 1 + (samples - FRAME) / HOP
-        if (frames < MIN_FRAMES) return null
+        if (frames < minFrames) return null
 
         // Energía de cada cuadro: con ella se descarta el silencio y el ruido
         // de fondo, y solo se compara la parte donde hubo voz.
@@ -155,7 +159,7 @@ object VoicePrint {
             used++
         }
 
-        if (used < MIN_FRAMES) return null
+        if (used < minFrames) return null
 
         // Media (timbre promedio) + desviación (cómo cambia al hablar)
         val mean = FloatArray(COEFS) { sum[it] / used }

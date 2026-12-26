@@ -22,6 +22,9 @@ object VoskModel {
     const val NAME = "vosk-model-small-es-0.42"
     const val URL = "https://alphacephei.com/vosk/models/$NAME.zip"
 
+    /** Marcador de «ya está instalado» (junto a `am/final.mdl`). */
+    private const val OK_MARKER = ".installed"
+
     enum class Status { MISSING, DOWNLOADING, LOADING, READY, ERROR }
 
     /** Estado observable (lo muestra la pantalla de configuración). */
@@ -44,7 +47,12 @@ object VoskModel {
         Thread {
             try {
                 val dir = File(app.filesDir, NAME)
-                if (!File(dir, "final.mdl").exists()) {
+                // Instalado = marcador nuevo o el `am/final.mdl` real que
+                // dejaron las versiones anteriores (nunca `final.mdl` en la
+                // raíz: por eso se volvía a bajar el modelo en cada arranque).
+                val installed = File(dir, OK_MARKER).exists() ||
+                    File(dir, "am/final.mdl").exists()
+                if (!installed) {
                     status.value = Status.DOWNLOADING
                     downloadAndExtract(app, dir)
                 }
@@ -107,5 +115,9 @@ object VoskModel {
 
         target.deleteRecursively()
         if (!staging.renameTo(target)) throw IOException("No se pudo instalar el modelo")
+        // Marcador de instalado: el modelo REAL queda en `am/final.mdl` (no
+        // en la raíz), así que sin este archivo se volvía a bajar los 39 MB
+        // en cada arranque del servicio.
+        File(target, OK_MARKER).writeText("ok")
     }
 }

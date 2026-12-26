@@ -39,7 +39,7 @@ class NaturalVoice(
 ) {
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(6, TimeUnit.SECONDS)
+        .connectTimeout(3, TimeUnit.SECONDS)
         .readTimeout(40, TimeUnit.SECONDS)
         .build()
 
@@ -92,6 +92,20 @@ class NaturalVoice(
         get() = File(context.cacheDir, "tts").apply { mkdirs() }
 
     /**
+     * ¿Hay red activa? Sin ella la nube no tiene ninguna chance: se va
+     * directo a la voz del sistema (sin reintentos ni esperas).
+     */
+    private fun hasNetwork(): Boolean = try {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE)
+            as android.net.ConnectivityManager
+        val net = cm.activeNetwork ?: return false
+        cm.getNetworkCapabilities(net)
+            ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    } catch (_: Throwable) {
+        true   // sin permiso o con dudas: se intenta igual (falla rápido)
+    }
+
+    /**
      * Habla [text] con la mejor voz disponible.
      * Si ninguna voz de internet funciona, invoca [onFallback].
      */
@@ -120,9 +134,11 @@ class NaturalVoice(
         }
 
         Thread {
-            // 1) Gemini TTS: la voz única de Batman (Fenrir), si hay clave.
+            // 1) Gemini TTS: la voz única de Batman (Fenrir), si hay clave
+            //    Y hay red: sin internet ni se intenta (evita ~12 s de
+            //    silencio esperando una conexión que no va a llegar).
             val key = apiKeyProvider().trim()
-            if (key.isNotEmpty()) {
+            if (key.isNotEmpty() && hasNetwork()) {
                 // Hasta 2 intentos con la MISMA voz: el primero a veces falla
                 // por la red y no se cambia de voz por eso.
                 var wav = geminiTts(text, key)

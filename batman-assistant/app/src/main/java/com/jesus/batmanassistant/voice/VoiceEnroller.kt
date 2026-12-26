@@ -71,7 +71,11 @@ object VoiceEnroller {
                     return@Thread
                 }
                 val prefs = AppPrefs(app)
-                prefs.voicePrint = VoicePrint.encode(fingerprint)
+                // Se guardan hasta 3 lecturas de TU voz (la frase completa y
+                // cada mitad, si las dos mitades suenan a la misma persona):
+                // así «Oye Batman» se acepta aunque cambies el tono según la
+                // hora o te despiertes con la voz ronca.
+                prefs.voicePrint = buildTemplates(pcm, fingerprint)
                 prefs.voiceLock = true      // «solo mi voz» queda encendido
                 status.value = Status.DONE
                 Log.i(TAG, "Huella de voz guardada desde Ajustes")
@@ -83,8 +87,13 @@ object VoiceEnroller {
                     recorder?.release()
                 } catch (_: Throwable) {
                 }
-                // Vuelve a escuchar «Oye Batman» (aunque haya fallado).
-                if (paused) sendToService(app, BatmanOverlayService.ACTION_LISTEN_RESUME)
+                // Vuelve a escuchar «Oye Batman» (aunque haya fallado). Solo
+                // si el servicio sigue vivo: mandar la orden cuando ya se
+                // detuvo lo resucitaba SIN notificación (servicio huérfano
+                // que el sistema mataba después, con el estado incoherente).
+                if (paused && BatmanOverlayService.isActive.value) {
+                    sendToService(app, BatmanOverlayService.ACTION_LISTEN_RESUME)
+                }
             }
         }.start()
     }
@@ -97,6 +106,30 @@ object VoiceEnroller {
         } catch (t: Throwable) {
             Log.w(TAG, "No se pudo avisar al servicio: $t")
         }
+    }
+
+    /**
+     * Arma la lista de plantillas: la frase completa + cada mitad (si las
+     * dos mitades se parecen entre sí, son la misma persona hablando).
+     */
+    private fun buildTemplates(pcm: ByteArray, full: FloatArray): String {
+        val templates = mutableListOf(full)
+        try {
+            val half = (pcm.size / 2) and 1.inv()   // corte en byte par
+            if (half > 0) {
+                val a = VoicePrint.extract(pcm.copyOfRange(0, half))
+                val b = VoicePrint.extract(pcm.copyOfRange(half, pcm.size))
+                if (a != null && b != null &&
+                    VoicePrint.similarity(a, b) >= 0.75f
+                ) {
+                    templates += a
+                    templates += b
+                }
+            }
+        } catch (_: Throwable) {
+            // Sin mitades: la frase completa alcanza.
+        }
+        return templates.joinToString("|") { VoicePrint.encode(it) }
     }
 
     /**

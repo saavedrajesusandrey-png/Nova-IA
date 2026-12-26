@@ -9,6 +9,45 @@ saludo en voz alta, escucha, acción real o búsqueda en vivo.
 
 ---
 
+## ✨ Novedades (v1.10)
+
+- 🚪 **Cierre total: nadie más te despierta**. Con «Solo mi voz» encendido
+  ya **no hay forma de saltarse la verificación**: si no hay voz registrada,
+  **nadie** puede activarlo con «Oye Batman» (hay que grabarla con el botón);
+  si la huella guardada no se puede leer, se niega; y el **plan B**
+  (reconocimiento del sistema, que no verifica voz) **ya no entra nunca**
+  mientras el modo esté encendido. Antes, sin registro la **primera persona
+  que hablara quedaba como dueña** y por eso otros seguían despertándote.
+- 🎙️ **Varias lecturas de tu voz**: «Recordar mi voz» guarda la frase
+  completa y, si suenan a la misma persona, también cada mitad — así te
+  acepta aunque cambies el tono (ronquera, mañana temprano, despertado).
+- 🔊 **Sabés cuándo te rechazan**: si alguien dice «Oye Batman» y no sos
+  vos, el círculo no se enciende pero el teléfono **vibra dos veces**
+  (distinto del «activado»). Y en Ajustes ves **la última prueba**:
+  similitud, si fue aceptada o rechazada y hace cuánto.
+- 💾 **El modelo de voz ya no se vuelve a bajar**: el marcador de instalación
+  apuntaba a un archivo que nunca existía, así que **cada arranque bajaba
+  otros 39 MB** (y si fallaba, la escucha se caía). Ahora se descarga una
+  sola vez y hay botón **«Reintentar»** si algo falla.
+- 🐛 **Micrófono sin peleas**: al abrir y cerrar el asistente muy seguido
+  ya no quedan dos escuchas pisándose (huellas corruptas o micrófono
+  bloqueado para siempre).
+- 🧭 **Menos batería y sin silencios raros**: el círculo en reposo anima 5
+  veces por segundo en vez de 60; sin internet la respuesta sale con la voz
+  del sistema **ya** (sin ~12 s de silencio esperando la nube); el
+  historial se escribe sin trabar la animación; el eco del altavoz se
+  filtra mejor (el asistente ya no se responde a sí mismo).
+- ⚙️ **Ajustes más honestes**: «Probar overlay» ya no deja el servicio
+  prendido para siempre, falta el permiso de notificación ya no bloquea el
+  interruptor (Android 13+), el desbloqueo con PIN siempre tiene salida,
+  borrar la voz registrada apaga también el modo (nada de protección de
+  mentira) y si GitHub falla la consulta de actualización se repite en
+  1 hora en lugar de esperar 20.
+
+> **v1.9:** botón «Recordar mi voz» (5 segundos, todo en el teléfono),
+> «Solo mi voz» con umbral 0,90 que solo se afina con lecturas tuyas, sin
+> plan B mientras el modo esté encendido y pausa del micrófono al grabar.
+
 ## ✨ Novedades (v1.9)
 
 - 🎙️ **Botón «Recordar mi voz»** (Ajustes → Voz): tocás el botón, hablás

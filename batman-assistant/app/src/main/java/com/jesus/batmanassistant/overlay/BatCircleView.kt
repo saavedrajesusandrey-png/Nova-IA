@@ -140,7 +140,14 @@ class BatCircleView @JvmOverloads constructor(
 
             invalidate()
             animating = true
-            Choreographer.getInstance().postFrameCallback(this)
+            if (mode == CircleMode.IDLE) {
+                // Reposo: la respiración es lenta → un cuadro cada 120 ms
+                // alcanza para que se vea suave. Con el círculo visible todo
+                // el día, dibujar a 60 fps gastaba batería y GPU por nada.
+                Choreographer.getInstance().postFrameCallbackDelayed(this, 120)
+            } else {
+                Choreographer.getInstance().postFrameCallback(this)
+            }
         }
     }
 
