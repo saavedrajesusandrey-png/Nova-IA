@@ -31,7 +31,12 @@ class SecureStore(context: Context) {
 
     /** Guarda la clave de búsqueda/IA. */
     fun saveBrainKey(key: String) {
-        prefs.edit().putString(KEY_BRAIN, key.trim()).apply()
+        try {
+            prefs.edit().putString(KEY_BRAIN, key.trim()).apply()
+        } catch (t: Throwable) {
+            // Keyset corrupto o invalidado por el sistema: no debe romper
+            // la pantalla ni perder la conversación en curso.
+        }
     }
 
     /**
@@ -39,7 +44,12 @@ class SecureStore(context: Context) {
      * si está vacía, la inyectada en BuildConfig desde `local.properties`.
      */
     fun brainKey(): String {
-        val stored = prefs.getString(KEY_BRAIN, null).orEmpty()
+        val stored = try {
+            prefs.getString(KEY_BRAIN, null).orEmpty()
+        } catch (t: Throwable) {
+            // Preferencias cifradas ilegibles: se usa la clave de build.
+            ""
+        }
         return stored.ifBlank { BuildConfig.BRAIN_API_KEY }
     }
 

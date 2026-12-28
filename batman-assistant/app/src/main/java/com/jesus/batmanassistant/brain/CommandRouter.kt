@@ -110,6 +110,10 @@ class CommandRouter(
     // ---------------------------------------------------------------- 1. Cortesía
     private fun saludo(q: String): Result? {
         if (q.contains("gracias")) {
+            // «gracias, ¿qué hora es?» no puede comerse la orden: si después
+            // de la cortesía queda un comando conocido, se deja pasar.
+            val rest = q.substringAfter("gracias").trim()
+            if (rest.isNotEmpty() && REST_OF_COMMAND_REGEX.containsMatchIn(rest)) return null
             val thanks = listOf("A su servicio.", "Cuando quiera.", "Para servirle.")
             return Result(thanks.random())
         }
@@ -654,7 +658,13 @@ class CommandRouter(
         )
         EGL14.eglDestroySurface(display, surface)
         EGL14.eglDestroyContext(display, ctx)
-        EGL14.eglTerminate(display)
+        // NO eglTerminate(display): eso libera TODO el estado EGL del
+        // proceso (incluidos los contextos del render de la UI) y puede
+        // romper el dibujo de la app. Con liberar el hilo basta.
+        try {
+            EGL14.eglReleaseThread()
+        } catch (_: Throwable) {
+        }
         return renderer
     }
 

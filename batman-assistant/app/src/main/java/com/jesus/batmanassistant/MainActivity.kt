@@ -74,16 +74,22 @@ class MainActivity : FragmentActivity() {
                 val gate = remember(this) { BiometricGate(this) }
 
                 LaunchedEffect(attempt) {
-                    gate.authenticate(
-                        onSuccess = {
-                            unlocked = true
-                            lockMessage = ""
-                        },
-                        onError = { message ->
-                            unlocked = false
-                            lockMessage = message
-                        }
-                    )
+                    // Solo se pide si aún no está desbloqueado: si no, cualquier
+                    // recreación (tema, idioma, tamaño de fuente, muerte de
+                    // proceso) relanza el prompt y, al cancelarlo, `unlocked`
+                    // volvería a false perdiendo el acceso a Ajustes.
+                    if (!unlocked) {
+                        gate.authenticate(
+                            onSuccess = {
+                                unlocked = true
+                                lockMessage = ""
+                            },
+                            onError = { message ->
+                                unlocked = false
+                                lockMessage = message
+                            }
+                        )
+                    }
                 }
 
                 Surface(

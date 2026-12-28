@@ -40,7 +40,9 @@ class NaturalVoice(
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(3, TimeUnit.SECONDS)
-        .readTimeout(40, TimeUnit.SECONDS)
+        // Bajo a 12 s: con 40 s + reintento la cadena saludo → micrófono
+        // podía quedarse hasta ~86 s en «busy» pareciendo colgada.
+        .readTimeout(12, TimeUnit.SECONDS)
         .build()
 
     private val main = Handler(Looper.getMainLooper())
@@ -134,36 +136,44 @@ class NaturalVoice(
         }
 
         Thread {
-            // 1) Gemini TTS: la voz única de Batman (Fenrir), si hay clave
-            //    Y hay red: sin internet ni se intenta (evita ~12 s de
-            //    silencio esperando una conexión que no va a llegar).
-            val key = apiKeyProvider().trim()
-            if (key.isNotEmpty() && hasNetwork()) {
-                // Hasta 2 intentos con la MISMA voz: el primero a veces falla
-                // por la red y no se cambia de voz por eso.
-                var wav = geminiTts(text, key)
-                if (wav == null && gen == generation) {
-                    try {
-                        Thread.sleep(400)
-                    } catch (_: InterruptedException) {
+            // Si algo en la ruta nube lanza (clave rota, JSON raro, red),
+            // el hilo NO puede morir sin avisar: si no, la cadena
+            // saludo → micrófono queda colgada para siempre.
+            try {
+                // 1) Gemini TTS: la voz única de Batman (Fenrir), si hay clave
+                //    Y hay red: sin internet ni se intenta (evita ~12 s de
+                //    silencio esperando una conexión que no va a llegar).
+                val key = apiKeyProvider().trim()
+                if (key.isNotEmpty() && hasNetwork()) {
+                    // Hasta 2 intentos con la MISMA voz: el primero a veces falla
+                    // por la red y no se cambia de voz por eso.
+                    var wav = geminiTts(text, key)
+                    if (wav == null && gen == generation) {
+                        try {
+                            Thread.sleep(400)
+                        } catch (_: InterruptedException) {
+                        }
+                        wav = geminiTts(text, key)
                     }
-                    wav = geminiTts(text, key)
-                }
-                if (wav != null) {
-                    if (gen == generation) {
-                        playFile(wav, onSpeaking, done, gen)
-                        return@Thread
+                    if (wav != null) {
+                        if (gen == generation) {
+                            playFile(wav, onSpeaking, done, fallback, gen)
+                            return@Thread
+                        }
+                        // Frase cancelada mientras se descargaba: se borra el
+                        // .wav para no llenar la caché de audio huérfano.
+                        wav.delete()
                     }
-                    // Frase cancelada mientras se descargaba: se borra el
-                    // .wav para no llenar la caché de audio huérfano.
-                    wav.delete()
                 }
-            }
-            if (gen != generation) return@Thread
+                if (gen != generation) return@Thread
 
-            // 2) Sin nube (sin clave o sin internet): la voz del sistema,
-            //    que también es siempre la misma en este teléfono.
-            main.post { fallback() }
+                // 2) Sin nube (sin clave o sin internet): la voz del sistema,
+                //    que también es siempre la misma en este teléfono.
+                main.post { fallback() }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Ruta TTS rota: $t")
+                if (gen == generation) main.post { fallback() }
+            }
         }.start()
     }
 
@@ -194,11 +204,25 @@ class NaturalVoice(
         file: File,
         onSpeaking: (Boolean) -> Unit,
         onDone: () -> Unit,
+        onFallback: () -> Unit,
         gen: Int
     ) {
         val m = MediaPlayer()
-        player = m
-        currentFile = file
+        // Se publica el reproductor en el HILO PRINCIPAL: `release()` corre
+        // allí, y si se asignara desde este hilo podría quedar un
+        // MediaPlayer huérfano sonando después de «cortar».
+        main.post {
+            if (gen != generation) {
+                try {
+                    m.release()
+                } catch (_: Throwable) {
+                }
+                file.delete()
+                return@post
+            }
+            player = m
+            currentFile = file
+        }
         try {
             m.setAudioAttributes(speechAttrs())
             m.setDataSource(file.absolutePath)
@@ -221,11 +245,14 @@ class NaturalVoice(
                 }
             }
             m.setOnErrorListener { mp, _, _ ->
+                // Un error de reproducción NO es «habló»: hay que caer a la
+                // voz del sistema, o la respuesta queda muda y el usuario
+                // cree que no contestó.
                 safeRelease(mp, file)
                 if (gen == generation) {
                     main.post {
                         onSpeaking(false)
-                        onDone()
+                        onFallback()
                     }
                 }
                 true
@@ -234,7 +261,7 @@ class NaturalVoice(
         } catch (t: Throwable) {
             Log.w(TAG, "No se pudo reproducir TTS: $t")
             safeRelease(m, file)
-            if (gen == generation) main.post { onDone() }
+            if (gen == generation) main.post { onFallback() }
         }
     }
 

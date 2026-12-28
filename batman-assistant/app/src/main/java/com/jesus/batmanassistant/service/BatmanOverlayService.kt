@@ -128,6 +128,14 @@ class BatmanOverlayService : android.app.Service() {
     private var followUpTurns = 0    // turnos de seguimiento tras responder
 
     /**
+     * true cuando quedó pendiente el corte automático de una **prueba**
+     * (el servicio no estaba activado). El flag reemplaza al solo-callback:
+     * `removeCallbacksAndMessages(null)` lo borra, y sin esto la prueba
+     * dejaría el servicio escuchando para siempre con el servicio apagado.
+     */
+    private var testPendingStop = false
+
+    /**
      * Generación del flujo actual: se incrementa en cada activación o
      * interrupción para que los callbacks de un flujo anterior (TTS, STT,
      * reintentos por silencio) se descarten y nunca quede un micrófono
@@ -193,9 +201,12 @@ class BatmanOverlayService : android.app.Service() {
             try {
                 val now = System.currentTimeMillis()
                 if (now - prefs.lastUpdateCheck >= UPDATE_CHECK_MS) {
-                    val update = UpdateChecker.check(this)
-                    // El timestamp SOLO se guarda si la consulta salió bien.
-                    prefs.lastUpdateCheck = System.currentTimeMillis()
+                    val outcome = UpdateChecker.checkFull(this)
+                    // El timestamp SOLO se guarda si la consulta salió bien:
+                    // si falló (sin red, API limitada) se reintenta en 1 h.
+                    if (outcome.ok) prefs.lastUpdateCheck = System.currentTimeMillis()
+                    else waitMs = 60L * 60L * 1000L
+                    val update = outcome.available
                     if (update != null && UpdateState.available.value == null) {
                         UpdateState.publish(update)
                         notifyUpdate(update)
@@ -237,19 +248,29 @@ class BatmanOverlayService : android.app.Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // El apagado a mano se persiste ANTES del chequeo de superposición:
+        // si el permiso fue revocado, un ACTION_STOP no puede salir por el
+        // early-return sin anotar que el servicio quedó apagado (si no, al
+        // próximo reinicio BootReceiver lo reintentaría en bucle).
+        if (intent?.action == ACTION_STOP) {
+            prefs.serviceEnabled = false   // apagado a mano: no reactivar al prender
+            testPendingStop = false
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
         // Permiso de superposición estrictamente necesario para dibujar el círculo
         if (!Settings.canDrawOverlays(this)) {
             Log.w(TAG, "Sin permiso de superposición: se detiene el servicio")
+            // El servicio se pidió con startForegroundService(): SIEMPRE hay
+            // que llamar startForeground() antes de stopSelf(), o el sistema
+            // mata la app con ForegroundServiceDidNotStartInTimeException.
+            promoteQuietly()
             stopSelf()
             return START_NOT_STICKY
         }
 
         when (intent?.action) {
-            ACTION_STOP -> {
-                prefs.serviceEnabled = false   // apagado a mano: no reactivar al prender
-                stopSelf()
-                return START_NOT_STICKY
-            }
             ACTION_REFRESH -> {
                 // Reaplica la configuración al instante (círculo oculto/visible)
                 startAsForeground()
@@ -275,13 +296,28 @@ class BatmanOverlayService : android.app.Service() {
                 activate("prueba manual")
                 // Si el servicio no estaba activado, se corta solo a los
                 // 10 s: la prueba no deja la escucha de fondo «eterna».
+                // El flag importa: tocar el círculo cancela el callback y,
+                // sin él, la prueba dejaría el servicio escuchando para
+                // siempre con el servicio «apagado».
                 if (!prefs.serviceEnabled) {
-                    mainHandler.postDelayed(
-                        { if (!prefs.serviceEnabled) stopSelf() }, 10_000L
-                    )
+                    testPendingStop = true
+                    mainHandler.postDelayed({ stopTestIfIdle() }, 10_000L)
                 }
             }
-            else -> {   // ACTION_START, arranque tras actualizar o reinicio del sistema
+            null -> {
+                // Reinicio del sistema (START_STICKY con intent nulo): SOLO
+                // se restaura si el usuario lo había dejado activado. Si no,
+                // el sistema «reviviría» un servicio que estaba apagado.
+                if (!prefs.serviceEnabled) {
+                    promoteQuietly()
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                startAsForeground()
+                showCircle()
+                startWakeWord()
+            }
+            else -> {   // ACTION_START: arranque a pedido o tras actualizar
                 prefs.serviceEnabled = true
                 startAsForeground()
                 showCircle()
@@ -289,6 +325,63 @@ class BatmanOverlayService : android.app.Service() {
             }
         }
         return START_STICKY
+    }
+
+    /**
+     * Cierra la «prueba» cuando corresponde: solo si el usuario no activó
+     * el servicio y no hay una conversación en curso (no se mata el flujo
+     * a mitad del saludo).
+     */
+    private fun stopTestIfIdle() {
+        if (!testPendingStop) return
+        // Servicio activado a mano: esto ya no es una prueba.
+        if (prefs.serviceEnabled) {
+            testPendingStop = false
+            return
+        }
+        // Conversación en curso: no se mata el flujo a mitad del saludo;
+        // se vuelve a mirar en unos segundos (cuando vuelva al reposo).
+        if (busy) {
+            mainHandler.postDelayed({ stopTestIfIdle() }, 3_000L)
+            return
+        }
+        testPendingStop = false
+        stopSelf()
+    }
+
+    /**
+     * `removeCallbacksAndMessages(null)` (tocar el círculo o la «×») borra
+     * también el corte de la prueba: sin reprogramarlo, la prueba dejaría el
+     * servicio escuchando para siempre con el servicio «apagado».
+     */
+    private fun reprogramTestStop() {
+        if (!testPendingStop) return
+        mainHandler.postDelayed({ stopTestIfIdle() }, 10_000L)
+    }
+
+    /**
+     * Pasa a primer plano «sin ruido» para cumplir el contrato de
+     * `startForegroundService()` antes de un `stopSelf()`. Si el tipo
+     * `microphone` está prohibido en este contexto (arranque desde
+     * BOOT_COMPLETED en Android 14/15), se reintenta con `specialUse`,
+     * que sí está permitido: sin esto, el arranque automático muere en
+     * silencio y «Oye Batman» no vuelve tras reiniciar el teléfono.
+     */
+    private fun promoteQuietly() {
+        val notification = buildNotification()
+        try {
+            @Suppress("DEPRECATION")
+            startForeground(NOTIF_ID, notification)
+        } catch (t: Throwable) {
+            Log.w(TAG, "No se pudo pasar a primer plano: $t")
+            try {
+                ServiceCompat.startForeground(
+                    this, NOTIF_ID, notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -340,7 +433,19 @@ class BatmanOverlayService : android.app.Service() {
                     } else {
                         ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
                     }
-                    ServiceCompat.startForeground(this, NOTIF_ID, notification, type)
+                    try {
+                        ServiceCompat.startForeground(this, NOTIF_ID, notification, type)
+                    } catch (t: Throwable) {
+                        // Arranque desde segundo plano (BOOT_COMPLETED en
+                        // Android 14/15): «microphone» está prohibido ahí.
+                        // Se reintenta con «specialUse», que sí está en la
+                        // lista permitida, antes de rendirse.
+                        Log.w(TAG, "Tipo de servicio rechazado ($type): reintento con specialUse", t)
+                        ServiceCompat.startForeground(
+                            this, NOTIF_ID, notification,
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                        )
+                    }
                 }
                 Build.VERSION.SDK_INT >= 29 && micGranted -> {
                     ServiceCompat.startForeground(
@@ -535,14 +640,18 @@ class BatmanOverlayService : android.app.Service() {
     private fun requestBatteryExemption() {
         if (batteryAsked) return
         if (PermissionChecker.ignoringBatteryOptimizations(this)) return
-        batteryAsked = true
         try {
             startActivity(
                 Intent(
                     Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
                     Uri.parse("package:$packageName")
                 )
+                // Desde un Service el flag es OBLIGATORIO: sin él lanza
+                // AndroidRuntimeException y la exención nunca se llega a
+                // pedir (batteryAsked quedaba en true y ni se reintentaba).
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
+            batteryAsked = true
         } catch (t: Throwable) {
             // Si el sistema lo bloquea (arranque en segundo plano), no pasa
             // nada: la fila de permisos de la app sigue ofreciéndolo.
@@ -576,6 +685,7 @@ class BatmanOverlayService : android.app.Service() {
         voice.stop()                    // corta el TTS y libera su onDone
         speech.destroy()                // libera el micrófono del reconocedor
         mainHandler.removeCallbacksAndMessages(null)   // cancela reintentos
+        reprogramTestStop()
         vibrateOnce()
         circle?.setLevel(0f)
         setMode(CircleMode.LISTENING)
@@ -598,6 +708,7 @@ class BatmanOverlayService : android.app.Service() {
         voice.stop()                         // corta el TTS
         speech.destroy()                     // libera el micrófono
         mainHandler.removeCallbacksAndMessages(null)
+        reprogramTestStop()
         busy = false
         sessionActive.value = false          // la pantalla puede volver a ahorrar
         silentAttempts = 0

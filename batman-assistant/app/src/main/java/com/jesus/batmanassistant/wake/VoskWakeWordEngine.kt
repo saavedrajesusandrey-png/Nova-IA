@@ -146,6 +146,15 @@ class VoskWakeWordEngine(
                 }
                 waited += 50
             }
+            // El hilo anterior sigue vivo (no terminó en 2 s): en lugar de
+            // pisarlo y quedar DOS AudioRecord peleando por el hardware,
+            // se reprograma el arranque para más tarde.
+            if (captureActive) {
+                if (mySession == session && running) {
+                    mainHandler.postDelayed({ if (running && session == mySession) startCapture(model) }, 1_000L)
+                }
+                return@Thread
+            }
             captureActive = true
 
             var accepted = false
@@ -173,7 +182,16 @@ class VoskWakeWordEngine(
                         Log.w(TAG, "Sin micrófono estable: uso el reconocimiento del sistema")
                         mainHandler.post { fallbackStart() }
                     } else {
-                        val delay = if (voiceLocked()) RETRY_LOCKED_MS else 800L
+                        // Backoff: 2 s → 4 s → 8 s … tope 30 s. Sin tope,
+                        // el micrófono ocupado provoca un ciclo de apertura
+                        // cada 2 s para siempre (batería y pelea por el
+                        // hardware con el hilo anterior).
+                        val delay = if (voiceLocked()) {
+                            val shift = (failures - 1).coerceIn(0, 4)
+                            (RETRY_LOCKED_MS shl shift).coerceAtMost(RETRY_MAX_MS)
+                        } else {
+                            800L
+                        }
                         mainHandler.postDelayed({ if (running) startCapture(model) }, delay)
                     }
                 }
@@ -214,7 +232,14 @@ class VoskWakeWordEngine(
                 throw IllegalStateException("AudioRecord no inicializado")
             }
             recorder = mic
+            // Reinicio EXPLÍCITO del ring: sin esto, `ringPos`/`ringFill`
+            // conservan el valor de la sesión anterior y las ventanas
+            // cortas de la puerta (2 s / 1,5 s) devuelven silencio o audio
+            // desordenado durante los primeros segundos de cada arranque →
+            // dos de las tres ventanas mueren justo cuando se habla.
             ring = ByteArray(RING_MS * SAMPLE_RATE / 1000 * 2)
+            ringPos = 0
+            ringFill = 0
             mic.startRecording()
 
             val chunk = ByteArray(bufferSize)
@@ -237,7 +262,7 @@ class VoskWakeWordEngine(
                 if (hypothesis != lastHypothesis || now - lastCheckAt >= RECHECK_MS) {
                     lastHypothesis = hypothesis
                     lastCheckAt = now
-                    if (hypothesis.contains(keyword, ignoreCase = true)) {
+                    if (matchesKeyword(hypothesis)) {
                         // ¿Es la voz del dueño? Se juzga con la ventana
                         // completa (3 s): la puerta arma sub-ventanas desde
                         // ahí para no perder la frase aunque el reconocimiento
@@ -322,6 +347,35 @@ class VoskWakeWordEngine(
     }
 
     /**
+     * ¿La transcripción contiene la palabra clave? El modelo pequeño de Vosk
+     * no la tiene en su léxico, así que la escribe de muchas formas
+     * («bat man», «bátman», «badman», con puntuación…). Se normaliza todo
+     * (minúsculas, sin acentos, sin puntuación) y se aceptan variantes con
+     * espacios o guiones entre las sílabas: si no, la puerta de voz ni se
+     * invoca y la activación falla «a veces» sin ningún diagnóstico.
+     */
+    private fun matchesKeyword(text: String): Boolean {
+        val normalized = deaccent(text).lowercase()
+        if (normalized.contains(keyword.lowercase())) return true
+        // «batman» → permite «bat man», «bat-man», «ba tman»…
+        val loose = keyword.lowercase().toCharArray()
+            .joinToString("""[\s\-,.*]*""") { Regex.escape(it.toString()) }
+        return try {
+            Regex("""\b$loose\b""").containsMatchIn(normalized)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /** Quita acentos/diacríticos («bátman» → «batman»). */
+    private fun deaccent(text: String): String = try {
+        java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD)
+            .replace(Regex("""\p{M}+"""), "")
+    } catch (_: Throwable) {
+        text
+    }
+
+    /**
      * Aviso de rechazo: dos toques cortos (distintos de la vibra única de
      * «activado») para que el dueño sepa que la palabra clave se oyó pero
      * la voz no era la suya. Con toques repetidos no se llama más de una
@@ -398,6 +452,9 @@ class VoskWakeWordEngine(
 
         /** Reintento con «solo micrófono del dueño»: sin plan B, sin apuro. */
         const val RETRY_LOCKED_MS = 2_000L
+
+        /** Tope del backoff de reintentos del micrófono. */
+        const val RETRY_MAX_MS = 30_000L
 
         /** Cada cuánto se mira si el modelo de Vosk ya está listo. */
         const val MODEL_POLL_MS = 2_000L

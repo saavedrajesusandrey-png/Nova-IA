@@ -49,6 +49,9 @@ class VoiceEngine(
     /** Número de frase actual: invalida los callbacks de frases anteriores. */
     private var currentToken = 0
 
+    /** `postDelayed` de la frase simulada (se cancela en [stop]). */
+    private var simRunnable: Runnable? = null
+
     init {
         tts = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
@@ -151,6 +154,12 @@ class VoiceEngine(
         pendingText = null
         pendingDone = null
 
+        // Cancela la «frase simulada» de 700 ms: si no, el `onDone` se
+        // dispararía dos veces (una acá y otra en el temporizador) y el
+        // flujo saludo → micrófono avanzaría doble.
+        simRunnable?.let { main.removeCallbacks(it) }
+        simRunnable = null
+
         natural.release()
         try {
             tts?.stop()
@@ -172,7 +181,15 @@ class VoiceEngine(
     private fun systemSpeak(text: String, onDone: (() -> Unit)? = null) {
         if (unavailable) {
             // Simulamos la duración para respetar el encadenamiento del flujo.
-            main.postDelayed({ onDone?.invoke() }, 700L)
+            // El runnable se registra para poder cancelarlo en `stop()`.
+            val r = object : Runnable {
+                override fun run() {
+                    if (simRunnable === this) simRunnable = null
+                    onDone?.invoke()
+                }
+            }
+            simRunnable = r
+            main.postDelayed(r, 700L)
             return
         }
         if (!ready) {

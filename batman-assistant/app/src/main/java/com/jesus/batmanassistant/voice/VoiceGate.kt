@@ -33,8 +33,8 @@ import com.jesus.batmanassistant.data.AppPrefs
  */
 object VoiceGate {
 
-    /** Cuadros de voz mínimos para juzgar (~0,3 s: «Oye Batman» alcanza). */
-    private const val GATE_MIN_FRAMES = 20
+    /** Cuadros de voz mínimos para juzgar (~0,24 s: «Oye Batman» alcanza). */
+    private const val GATE_MIN_FRAMES = 15
 
     /** Marcador de diagnóstico: «solo mi voz» sin huella registrada. */
     private const val NO_PRINT_SIM = -3f
@@ -44,6 +44,20 @@ object VoiceGate {
 
     /** Marcador de diagnóstico: hubo palabra clave pero sin voz clara. */
     private const val NO_VOICE_SIM = -2f
+
+    /**
+     * Umbral anti «montaje»: si las ventanas cortas (con la frase reciente)
+     * quedan por debajo de este valor mientras la completa pasa, la voz que
+     * acaba de hablar NO es la que se registró (se montó en la anterior).
+     */
+    private const val AMBUSH_SIM = 0.80f
+
+    /**
+     * Piso de similitud global: si ni la desviación ni la media juntas
+     * llegan a este valor, la voz no es la registrada aunque el timbre
+     * se le parezca (evita aceptar por el timbre solo).
+     */
+    private const val FULL_SIM_FLOOR = 0.75f
 
     /**
      * ¿Se puede activar el asistente con este tramo de voz?
@@ -82,48 +96,109 @@ object VoiceGate {
         // Se juzga en VENTANAS (completa y las últimas 2 s y 1,5 s): así la
         // palabra clave nunca queda fuera del tramo medido aunque el
         // reconocimiento avise tarde, y tu voz se compara donde suena más
-        // clara. Cualquiera de las ventanas puede aceptar; una voz ajena
-        // sale baja en TODAS (su audio está en las más cortas, que son las
-        // que disparan el encendido), así que nadie se monta en la tuya.
+        // clara.
+        //
+        // Regla de aceptación:
+        //  - Gana la MEJOR ventana (completa o corta): así la frase reciente
+        //    manda cuando está nítida y nada se pierde si el reconocimiento
+        //    avisa tarde.
+        //  - Única excepción anti «montaje» (más abajo): si las cortas tienen
+        //    voz pero salen claramente ajenas y solo la completa pasa, se
+        //    rechaza: nadie se monta en tu voz de hace un momento.
         val windows = listOf(
             verifyPcm,
             tail(verifyPcm, 2_000),
             tail(verifyPcm, 1_500)
         )
-        var best = Float.NEGATIVE_INFINITY
-        var bestIndex = 0
-        var bestFresh: FloatArray? = null
-        for (window in windows) {
+        var fullBest = Float.NEGATIVE_INFINITY
+        var shortBest = Float.NEGATIVE_INFINITY
+        var shortHasVoice = false
+        var decision = Float.NEGATIVE_INFINITY
+        var decisionIndex = 0
+        var decisionFresh: FloatArray? = null
+
+        for ((index, window) in windows.withIndex()) {
             val fresh = VoicePrint.extract(window, minFrames = GATE_MIN_FRAMES)
                 ?: continue
+            var windowBest = Float.NEGATIVE_INFINITY
+            var windowIndex = 0
             for (i in templates.indices) {
-                val s = VoicePrint.similarity(templates[i], fresh)
-                if (s > best) {
-                    best = s
-                    bestIndex = i
-                    bestFresh = fresh
+                val s = score(templates[i], fresh)
+                if (s > windowBest) {
+                    windowBest = s
+                    windowIndex = i
+                }
+            }
+            if (index == 0) {
+                if (windowBest > fullBest) {
+                    fullBest = windowBest
+                    if (windowBest > decision) {
+                        decision = windowBest
+                        decisionIndex = windowIndex
+                        decisionFresh = fresh
+                    }
+                }
+            } else {
+                shortHasVoice = true
+                if (windowBest > shortBest) {
+                    shortBest = windowBest
+                    decision = windowBest
+                    decisionIndex = windowIndex
+                    decisionFresh = fresh
                 }
             }
         }
 
         // Ni siquiera hubo voz clara en ninguna ventana.
-        if (best == Float.NEGATIVE_INFINITY) {
+        if (fullBest == Float.NEGATIVE_INFINITY && shortBest == Float.NEGATIVE_INFINITY) {
             record(prefs, sim = NO_VOICE_SIM, ok = false)
             return false
         }
 
-        record(prefs, sim = best, ok = best >= VoicePrint.MIN_SIMILARITY)
-        if (best < VoicePrint.MIN_SIMILARITY) return false
+        // Decisión: gana la MEJOR ventana (así una ventana corta con la
+        // frase nítida puede aceptar aunque la completa salga más diluida).
+        //
+        // Única excepción anti «montaje»: si las ventanas cortas SÍ tienen
+        // voz pero quedan claramente por debajo (< AMBUSH_SIM) mientras que
+        // la completa pasa, alguien habló en las últimas 1,5 s con otra voz
+        // y se montó en la tuya de hace un momento → se rechaza.
+        val best = maxOf(fullBest, shortBest)
+        val ambushed = shortHasVoice && shortBest < AMBUSH_SIM && fullBest >= VoicePrint.MIN_SIMILARITY
+        val ok = best >= VoicePrint.MIN_SIMILARITY && !ambushed
+        record(prefs, sim = if (ambushed) shortBest else best, ok = ok)
+        if (!ok) return false
 
         // Misma voz (muy parecida): se afina esa plantilla un poco.
-        val adaptWith = bestFresh
-        if (best >= VoicePrint.ADAPT_SIMILARITY && adaptWith != null) {
-            templates[bestIndex] = VoicePrint.adapt(
-                templates[bestIndex], adaptWith, weight = 0.15f
+        val adaptWith = decisionFresh
+        if (decision >= VoicePrint.ADAPT_SIMILARITY && adaptWith != null) {
+            templates[decisionIndex] = VoicePrint.adapt(
+                templates[decisionIndex], adaptWith, weight = 0.15f
             )
             prefs.voicePrint = templates.joinToString("|") { VoicePrint.encode(it) }
         }
         return true
+    }
+
+    /**
+     * Similitud con la que se decide: manda el **timbre** (los primeros 13
+     * coeficientes, la media) y la desviación solo aporta como piso.
+     *
+     * Antes se promediaba media + desviación en un solo vector: como la
+     * desviación entre frases distintas es baja, el dueño necesitaba
+     * ~0.95 de timbre para llegar al 0.90 global y quedaba en el borde
+     * (falsos negativos intermitentes). Con esto el umbral 0.90 se mide
+     * sobre lo que realmente identifica la voz.
+     */
+    private fun score(template: FloatArray, fresh: FloatArray): Float {
+        val mean = VoicePrint.similarity(
+            template.copyOfRange(0, VoicePrint.COEFS),
+            fresh.copyOfRange(0, VoicePrint.COEFS)
+        )
+        val full = VoicePrint.similarity(template, fresh)
+        // Piso: si TODO lo demás (incluida la desviación) no alcanza ni al
+        // 75 %, no se acepta aunque el timbre parezca parecido.
+        if (full < FULL_SIM_FLOOR) return minOf(mean, full)
+        return mean
     }
 
     /** Últimos [ms] milisegundos de un tramo PCM 16 bits mono a 16 kHz. */

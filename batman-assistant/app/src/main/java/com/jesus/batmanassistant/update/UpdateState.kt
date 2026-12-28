@@ -41,8 +41,29 @@ object UpdateState {
     fun check(context: android.content.Context, force: Boolean = false) {
         if (busy) return
         if (!force && _available.value != null) return
+        // Tope de 20 h (igual que el servicio): sin esto, cada arranque o
+        // recreación de la Activity consulta GitHub y, al llegar al
+        // rate-limit (403), el aviso de actualización desaparece.
+        if (!force) {
+            try {
+                val prefs = com.jesus.batmanassistant.data.AppPrefs(context)
+                if (System.currentTimeMillis() - prefs.lastUpdateCheck < CHECK_EVERY_MS) return
+            } catch (_: Throwable) {
+            }
+        }
         scope.launch {
-            _available.value = UpdateChecker.check(context)
+            val outcome = UpdateChecker.checkFull(context)
+            // Solo con una consulta exitosa se publica el resultado: si la
+            // red falló, `available` vendría en null y BORRARÍA el aviso que
+            // ya publicó el servicio en segundo plano.
+            if (outcome.ok) {
+                try {
+                    com.jesus.batmanassistant.data.AppPrefs(context)
+                        .lastUpdateCheck = System.currentTimeMillis()
+                } catch (_: Throwable) {
+                }
+                _available.value = outcome.available
+            }
         }
     }
 
@@ -89,6 +110,12 @@ object UpdateState {
             _error.value = "Habilitá «Instalar apps desconocidas» para esta app y volvé a tocar «Actualizar»."
         }
     }
+
+    /**
+     * Intervalo mínimo entre consultas a GitHub desde la Activity
+     * (el servicio ya tiene el suyo; este tope evita gastar el rate-limit).
+     */
+    private const val CHECK_EVERY_MS = 20L * 60L * 60L * 1000L
 
     /**
      * Limpia el aviso («Después»): se guarda qué versión se descartó para

@@ -56,6 +56,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -206,6 +207,16 @@ fun SettingsRoute(activity: FragmentActivity) {
         if (enrollStatus == VoiceEnroller.Status.DONE) {
             voiceLock = appPrefs.voiceLock
             refresh()
+        }
+    }
+    // Mientras la pantalla está visible, «solo mi voz» se re-sincroniza solo:
+    // el servicio puede escribirlo (al registrar la voz) y el switch no debe
+    // quedar mostrando lo contrario hasta que se salga y se vuelva a entrar.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(3_000L)
+            val real = appPrefs.voiceLock
+            if (real != voiceLock) voiceLock = real
         }
     }
     val voskStatus by VoskModel.status.collectAsState()
@@ -462,7 +473,11 @@ private fun SettingsScreen(
             }
         }
 
-        warning?.let {
+        // El aviso se deriva de los datos: si otorgás los permisos y volvés,
+        // desaparece solo (antes quedaba el texto rojo «Faltan permisos»
+        // hasta volver a tocar el switch).
+        val visibleWarning = if (blocking.isEmpty()) null else warning
+        visibleWarning?.let {
             Text(it, color = BatmanColors.Danger, fontSize = 13.sp, lineHeight = 18.sp)
         }
 
@@ -520,7 +535,17 @@ private fun SettingsScreen(
         }
 
         OutlinedButton(
-            onClick = onTestOverlay,
+            onClick = {
+                // Mismo control que el switch: sin permiso de superposición
+                // el servicio se detiene sin haber llamado startForeground()
+                // y Android mata la app (ForegroundServiceDidNotStartInTime).
+                if (blocking.isNotEmpty()) {
+                    warning = "Otorgá primero: " + blocking.joinToString(", ") { it.label }
+                } else {
+                    warning = null
+                    onTestOverlay()
+                }
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp),
@@ -1138,6 +1163,14 @@ private fun SensitiveSections(activity: FragmentActivity) {
 
             TextButton(
                 onClick = {
+                    // Ya desbloqueado: el botón solo oculta/muestra (antes
+                    // volvía a pedir huella y dejaba el historial abierto
+                    // el resto de la sesión, sin forma de ocultarlo).
+                    if (logUnlocked) {
+                        showLog = !showLog
+                        if (showLog) logVersion++
+                        return@TextButton
+                    }
                     gate.authenticate(
                         onSuccess = {
                             gateError = null

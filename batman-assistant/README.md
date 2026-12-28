@@ -9,6 +9,37 @@ saludo en voz alta, escucha, acción real o búsqueda en vivo.
 
 ---
 
+## ✨ Novedades (v1.12)
+
+- 🎨 **Ícono nuevo**: el logo ahora es un **emblema dorado con resplandor**
+  sobre fondo negro con textura hexagonal, rayos y anillo (icono adaptativo
+  completo, también en los temas monocromáticos del sistema).
+- 🐛 **«A veces no me activa» — arreglo de fondo**: el búfer de audio se
+  **reiniciaba mal al arrancar**, así que las ventanas cortas de la puerta
+  devolvían silencio justo cuando hablabas. Además el piso de energía ya no
+  se calcula del pico (un golpe o la TV te dejaban fuera) sino de un
+  percentil, y basta ~0,24 s de voz clara para juzgar.
+- 🗣️ **La palabra clave se reconoce en todas sus formas**: «bat man»,
+  «bátman», «¡Batman!»… antes una transcripción distinta ni siquiera
+  llegaba a la verificación (fallaba sin diagnóstico).
+- ⚖️ **Se juzga por el timbre de tu voz** (los coeficientes que te
+  identifican) con un piso de seguridad, en vez de promediar media +
+  desviación: antes necesitabas ~0,95 efectivos para pasar el umbral de
+  0,90 y quedabas en el borde.
+- 🚨 **Sin crashes de servicio**: «Probar overlay ahora» sin permiso ya no
+  mata la app (`ForegroundServiceDidNotStartInTime`), el arranque automático
+  tras reiniciar/actualizar vuelve a funcionar en Android 14/15 (tipo de
+  servicio `specialUse` de respaldo) y la exención de batería se pide bien
+  desde el servicio.
+- 🔇 **Sin respuestas mudas ni cuelgues**: si el TTS de nube falla al
+  reproducir se cae a la voz del sistema (antes seguía «hablando» en
+  silencio), la ruta nube tiene plazo máximo, y cortar ya no puede disparar
+  el «fin de frase» dos veces.
+- 🧰 También: el historial se puede ocultar de verdad, la huella no se pide
+  de nuevo en cada recreación de la pantalla, «gracias, ¿qué hora es?» ya
+  no se come la orden, el chequeo de actualización no gasta el límite de
+  GitHub, y el APK descargado se valida antes de instalar.
+
 ## ✨ Novedades (v1.11)
 
 - 🎯 **Tu voz entra siempre**: la puerta ahora juzga la frase en **tres

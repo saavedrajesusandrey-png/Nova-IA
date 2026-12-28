@@ -51,21 +51,31 @@ object UpdateChecker {
      * Mira si la release trae un APK posterior a la instalación actual.
      * Devuelve `null` si no hay nada nuevo o si algo falla.
      */
-    suspend fun check(context: Context): Available? = withContext(Dispatchers.IO) {
+    suspend fun check(context: Context): Available? = checkFull(context).available
+
+    /**
+     * Igual que [check] pero distingue **«no hay novedad»** (ok = true)
+     * de **«la consulta falló»** (ok = false): sin eso, el llamador anota
+     * el timestamp igual y no vuelve a intentar en 20 h aunque no hubiera
+     * internet, perdiendo el aviso de actualización casi un día.
+     */
+    data class Outcome(val available: Available?, val ok: Boolean)
+
+    suspend fun checkFull(context: Context): Outcome = withContext(Dispatchers.IO) {
         try {
-            val json = fetchLatestRelease() ?: return@withContext null
+            val json = fetchLatestRelease() ?: return@withContext Outcome(null, false)
             val found = parseAvailable(json, context)
             // El usuario dijo «Después» para ESTA versión: no se vuelve a
             // molestar hasta que se publique una más nueva (otro updated_at).
             val dismissed = com.jesus.batmanassistant.data.AppPrefs(context).updateDismissedTag
             if (found != null && found.updatedAt == dismissed) {
                 cleanStaleUpdates(context)
-                return@withContext null
+                return@withContext Outcome(null, true)
             }
             if (found == null) cleanStaleUpdates(context)
-            found
+            Outcome(found, true)
         } catch (t: Throwable) {
-            null   // sin internet o con la API limitada: se sigue como antes
+            Outcome(null, false)   // sin internet o con la API limitada
         }
     }
 
@@ -104,10 +114,28 @@ object UpdateChecker {
         if (target == null || target.length() < 100_000L) {
             target?.delete()
             null
+        } else if (!looksLikeApk(target)) {
+            // Bajada corrupta o página de error guardada como .apk: sin
+            // validar, cada toque en «Actualizar» reintentaría instalar
+            // SIEMPRE el mismo archivo roto.
+            target.delete()
+            null
         } else {
             onProgress(100)
             target
         }
+    }
+
+    /** ¿El archivo empieza con la firma ZIP (`PK`) de un APK real? */
+    private fun looksLikeApk(file: File): Boolean = try {
+        file.inputStream().use { input ->
+            val head = ByteArray(2)
+            input.read(head) == 2 &&
+                head[0] == 'P'.code.toByte() &&
+                head[1] == 'K'.code.toByte()
+        }
+    } catch (_: Throwable) {
+        false
     }
 
     /**

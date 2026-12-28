@@ -110,16 +110,62 @@ object VoicePrint {
             if (db[f] > peak) peak = db[f]
         }
         if (peak < MIN_PEAK_DB) return null
-        val floor = peak - SPAN_DB
+
+        // Piso de energía ROBUSTO: si se usa el pico (máximo), un golpe o
+        // un pico de TV en la ventana sube el pico y "corta" la voz real,
+        // con lo que no quedan cuadros suficientes y la puerta devuelve
+        // «sin voz» (falsos negativos del dueño). Se usa el percentil 90
+        // como referencia y, si aun así quedan pocos cuadros, se relaja.
+        val sorted = db.sorted()
+        val p90 = sorted[((sorted.size - 1) * 9) / 10]
+        val p75 = sorted[((sorted.size - 1) * 3) / 4]
+        val p50 = sorted[sorted.size / 2]
 
         val sum = FloatArray(COEFS)
         val sumSq = FloatArray(COEFS)
+        var used = 0
+        for (floor in floatArrayOf(p90 - SPAN_DB, p75 - SPAN_DB, p50)) {
+            java.util.Arrays.fill(sum, 0f)
+            java.util.Arrays.fill(sumSq, 0f)
+            used = accumulate(audio, frames, db, floor, sum, sumSq)
+            if (used >= minFrames) break
+        }
+        if (used < minFrames) return null
+
+        // Media (timbre promedio) + desviación (cómo cambia al hablar)
+        val mean = FloatArray(COEFS) { sum[it] / used }
+        val deviation = FloatArray(COEFS) {
+            val variance = sumSq[it] / used - mean[it] * mean[it]
+            if (variance > 0f) sqrt(variance) else 0f
+        }
+        val unitMean = normalize(mean) ?: return null
+        val unitDev = normalize(deviation) ?: FloatArray(COEFS)
+
+        // La media pesa el doble que la desviación: aporta signal sin meter
+        // demasiado ruido (la desviación varía más entre una frase y otra).
+        val combined = FloatArray(DIM) { i ->
+            if (i < COEFS) unitMean[i] else 0.5f * unitDev[i - COEFS]
+        }
+        return normalize(combined)
+    }
+
+    /**
+     * Acumula media y suma de cuadrados de los coeficientes de los cuadros
+     * con energía ≥ [floor]. Devuelve cuántos cuadros se usaron.
+     */
+    private fun accumulate(
+        audio: FloatArray,
+        frames: Int,
+        db: FloatArray,
+        floor: Float,
+        sum: FloatArray,
+        sumSq: FloatArray
+    ): Int {
         val mel = FloatArray(BANDS)
         val re = FloatArray(FRAME)
         val im = FloatArray(FRAME)
         val scratch = FloatArray(FRAME)
         var used = 0
-
         for (f in 0 until frames) {
             if (db[f] < floor) continue
             val off = f * HOP
@@ -158,24 +204,7 @@ object VoicePrint {
             }
             used++
         }
-
-        if (used < minFrames) return null
-
-        // Media (timbre promedio) + desviación (cómo cambia al hablar)
-        val mean = FloatArray(COEFS) { sum[it] / used }
-        val deviation = FloatArray(COEFS) {
-            val variance = sumSq[it] / used - mean[it] * mean[it]
-            if (variance > 0f) sqrt(variance) else 0f
-        }
-        val unitMean = normalize(mean) ?: return null
-        val unitDev = normalize(deviation) ?: FloatArray(COEFS)
-
-        // La media pesa el doble que la desviación: aporta signal sin meter
-        // demasiado ruido (la desviación varía más entre una frase y otra).
-        val combined = FloatArray(DIM) { i ->
-            if (i < COEFS) unitMean[i] else 0.5f * unitDev[i - COEFS]
-        }
-        return normalize(combined)
+        return used
     }
 
     /** Similitud de coseno entre dos huellas (1 = misma voz, 0 = nada que ver). */
